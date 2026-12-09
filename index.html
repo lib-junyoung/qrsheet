@@ -628,7 +628,7 @@
     </script>
 
     <script>
-        const ROSTER_STORAGE_KEY = 'qr_sign_firebase_roster_v2';
+        const ROSTER_STORAGE_KEY = 'qr_sign_firebase_roster_v3';
 
         const DEFAULT_ROSTER = [
             { name: '장세권', position: '교장' },
@@ -661,9 +661,13 @@
         function loadMasterRoster() {
             try {
                 const raw = JSON.parse(localStorage.getItem(ROSTER_STORAGE_KEY) || 'null');
-                if (Array.isArray(raw)) return raw;
+                if (Array.isArray(raw) && raw.length >= 25) return raw;
             } catch (e) {}
-            return DEFAULT_ROSTER.map(m => ({ ...m }));
+            const fresh = DEFAULT_ROSTER.map(m => ({ ...m }));
+            try {
+                localStorage.setItem(ROSTER_STORAGE_KEY, JSON.stringify(fresh));
+            } catch (e) {}
+            return fresh;
         }
 
         function saveMasterRoster() {
