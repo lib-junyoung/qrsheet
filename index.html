@@ -1733,19 +1733,117 @@
                 return;
             }
 
-            document.getElementById('success-name').textContent = displaySubmittedName;
-            document.getElementById('attendee-form-body').classList.add('hidden');
-            document.getElementById('attendee-success-body').classList.remove('hidden');
+            let targetAttendee = null;
+            let displaySubmittedName = '';
 
-            const anotherBtn = document.getElementById('btn-another-attendee');
-            if (room.preventDuplicateDeviceSign !== false) {
-                setDeviceSignRecord(room.id, displaySubmittedName);
-                if (anotherBtn) anotherBtn.classList.add('hidden');
-            } else if (anotherBtn) {
-                anotherBtn.classList.remove('hidden');
+            if (state.isManualName) {
+                const manualPos = (document.getElementById('att-position')?.value || '').trim();
+                const manualName = (document.getElementById('att-name')?.value || '').trim();
+                if (!manualName) {
+                    showToast('성명을 입력해 주세요.', 'error');
+                    return;
+                }
+                displaySubmittedName = room.showPosition !== false && manualPos
+                    ? `${manualName} ${manualPos}`
+                    : manualName;
+
+                targetAttendee = room.attendees.find(
+                    a => a.name === manualName && (a.position || '') === manualPos
+                );
+                if (!targetAttendee) {
+                    targetAttendee = {
+                        id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        name: manualName,
+                        position: manualPos,
+                        time: '',
+                        signature: null
+                    };
+                    room.attendees.push(targetAttendee);
+                }
+            } else {
+                if (!state.selectedAttendeeKey) {
+                    showToast('명단에서 본인 이름을 선택해 주세요.', 'error');
+                    return;
+                }
+                targetAttendee = room.attendees.find(a => a.id === state.selectedAttendeeKey);
+                if (!targetAttendee) {
+                    showToast('선택한 참석자 정보를 찾을 수 없습니다.', 'error');
+                    return;
+                }
+                displaySubmittedName = room.showPosition !== false && targetAttendee.position
+                    ? `${targetAttendee.name} ${targetAttendee.position}`
+                    : targetAttendee.name;
             }
 
-            showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
+            let signatureDataUrl = null;
+            if (state.signMode === 'draw') {
+                if (!state.hasDrawn || !canvas) {
+                    showToast('서명란에 직접 서명해 주세요.', 'error');
+                    return;
+                }
+                signatureDataUrl = canvas.toDataURL('image/png');
+            } else {
+                if (!state.uploadedDataUrl) {
+                    showToast('서명 이미지를 선택해 주세요.', 'error');
+                    return;
+                }
+                signatureDataUrl = state.uploadedDataUrl;
+            }
+
+            const submitBtn = document.getElementById('submit-signature-btn');
+            state.isSubmitting = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<span>저장 중...</span>`;
+            }
+
+            try {
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                targetAttendee.signature = signatureDataUrl;
+                targetAttendee.time = `${hh}:${mm}`;
+
+                const syncResult = await syncRoomToCloud(room);
+                if (syncResult && syncResult.ok === false && syncResult.reason !== 'disabled') {
+                    showToast('서버 저장이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.', 'error');
+                    state.isSubmitting = false;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>서명 제출하기</span>`;
+                        lucide.createIcons();
+                    }
+                    return;
+                }
+
+                renderAttendeesTable();
+                renderHostRosterCheckboxes();
+                renderLobbyRooms();
+
+                document.getElementById('success-name').textContent = displaySubmittedName;
+                document.getElementById('attendee-form-body').classList.add('hidden');
+                document.getElementById('attendee-success-body').classList.remove('hidden');
+
+                const anotherBtn = document.getElementById('btn-another-attendee');
+                if (room.preventDuplicateDeviceSign !== false) {
+                    setDeviceSignRecord(room.id, displaySubmittedName);
+                    if (anotherBtn) anotherBtn.classList.add('hidden');
+                } else if (anotherBtn) {
+                    anotherBtn.classList.remove('hidden');
+                }
+
+                showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
+            } catch (err) {
+                console.error('서명 제출 오류:', err);
+                showToast('서명 제출 중 오류가 발생했습니다.', 'error');
+            } finally {
+                state.isSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>서명 제출하기</span>`;
+                    lucide.createIcons();
+                }
+            }
         }
 
         // ==========================================
