@@ -18,17 +18,14 @@
             font-family: 'Noto Sans KR', sans-serif;
             background-color: #f1f5f9;
         }
-        /* 서명 패드 터치 스크롤 방지 */
         canvas.signature-canvas {
             touch-action: none;
             cursor: crosshair;
         }
-        /* 수기 잉크 느낌을 살리는 블렌드 효과 */
         .handwritten-ink {
             mix-blend-mode: multiply;
             filter: contrast(1.15);
         }
-        /* A4 인쇄 전용 스타일 */
         @media print {
             @page {
                 size: A4 portrait;
@@ -67,7 +64,6 @@
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
-            /* 인쇄 시 행이 페이지 중간에서 잘리지 않고 아랫선까지 깔끔하게 유지 */
             .print-table tr,
             .print-table th,
             .print-table td {
@@ -82,10 +78,10 @@
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
 
-    <!-- 알림 메시지 토스트 (alert 대체용) -->
+    <!-- 알림 메시지 토스트 -->
     <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
 
-    <!-- 커스텀 확인/비밀번호 모달 (confirm/prompt 대체용) -->
+    <!-- 커스텀 확인/비밀번호 모달 -->
     <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 transform transition-all">
             <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">알림</h3>
@@ -100,13 +96,9 @@
         </div>
     </div>
 
-    <!-- ==========================================
-         VIEW 1: 시작 화면 (로비 - 호스트 개설 / 기존 회의 입장)
-    =========================================== -->
+    <!-- VIEW 1: 시작 화면 -->
     <section id="view-lobby" class="flex-1 flex items-center justify-center p-4 sm:p-6">
         <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            <!-- 좌측: 새 서명지(방) 개설 -->
             <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8 flex flex-col justify-between">
                 <div>
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-4">
@@ -154,7 +146,6 @@
                             </div>
                         </div>
 
-                        <!-- 동일 기기 추가 서명 차단 초기 옵션 (기본 활성화) -->
                         <div class="pt-1">
                             <label class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 cursor-pointer select-none">
                                 <input type="checkbox" id="setup-block-same-device" checked class="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
@@ -173,7 +164,6 @@
                 </div>
             </div>
 
-            <!-- 우측: 기존 서명지 목록 / 안내 -->
             <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
                 <div class="relative z-10">
                     <div class="flex items-center justify-between mb-6">
@@ -184,16 +174,14 @@
                         </span>
                     </div>
 
-                    <div id="recent-rooms-list" class="space-y-3 max-h-72 overflow-y-auto pr-1">
-                        <!-- 자바스크립트로 최근 방 목록 렌더링 -->
-                    </div>
+                    <div id="recent-rooms-list" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
                 </div>
 
                 <div class="relative z-10 mt-6 pt-5 border-t border-slate-800">
                     <div class="flex items-start gap-3 text-xs text-slate-400 leading-relaxed">
                         <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
                         <p>
-                            호스트 화면에서 <strong>전체 구성원 명단</strong>을 관리하고 오늘 참석할 인원만 체크하면, 서명지에 이름이 자동 배치되고 참석자는 자기 이름만 골라 바로 서명할 수 있습니다. 완료된 방은 우측 휴지통 버튼으로 정리할 수 있습니다.
+                            호스트 화면에서 <strong>전체 구성원 명단</strong>을 관리하고 오늘 참석할 인원만 체크하면, 서명지에 이름이 자동 배치되고 참석자는 자기 이름만 골라 바로 서명할 수 있습니다. 완료된 방은 휴지통 버튼으로 정리할 수 있습니다.
                         </p>
                     </div>
                 </div>
@@ -201,11 +189,8 @@
         </div>
     </section>
 
-    <!-- ==========================================
-         VIEW 2: 호스트 대시보드 (QR 띄우기 + 실시간 현황 + A4 인쇄)
-    =========================================== -->
+    <!-- VIEW 2: 호스트 대시보드 -->
     <section id="view-host" class="hidden flex-1 flex flex-col">
-        <!-- 상단 호스트 네비게이션 (인쇄 시 숨김) -->
         <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
@@ -234,12 +219,8 @@
             </div>
         </header>
 
-        <!-- 호스트 메인 작업 영역 -->
         <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            
-            <!-- 좌측 패널: 참석자용 QR코드 & 환경설정 수정 (인쇄 시 숨김) -->
             <aside class="lg:col-span-4 space-y-5 no-print">
-                <!-- QR 코드 카드 -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
                     <span class="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-full mb-2">참석자 스캔용 QR</span>
                     <h3 class="font-bold text-slate-900 text-base mb-1">참석자 서명 접속 QR</h3>
@@ -262,7 +243,6 @@
                     </div>
                 </div>
 
-                <!-- 호스트 환경설정 빠른 수정 카드 -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                     <div class="flex items-center justify-between mb-3">
                         <h4 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
@@ -310,10 +290,8 @@
                 </div>
             </aside>
 
-            <!-- 우측 패널: 실제 A4 인쇄 서명지 양식 미리보기 -->
             <main class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 print-sheet">
                 <div id="print-doc-wrapper" class="w-full max-w-full">
-                    <!-- 문서 헤더 및 행사 기본 정보 표 -->
                     <div id="print-top-meta-group" class="w-full">
                         <div class="text-center border-b-2 border-slate-900 pb-4 mb-5">
                             <h1 id="sheet-doc-title" class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">참 석 자 서 명 지</h1>
@@ -343,17 +321,11 @@
                         </table>
                     </div>
 
-                    <!-- 참석자 서명 리스트 표 -->
                     <table id="main-attendees-table" class="w-full table-fixed border-collapse border border-slate-800 text-sm print-table">
-                        <thead id="attendees-thead">
-                            <!-- 직위 표시 여부에 따라 동적 렌더링 -->
-                        </thead>
-                        <tbody id="attendees-tbody">
-                            <!-- 참석자 행들이 동적으로 렌더링됨 -->
-                        </tbody>
+                        <thead id="attendees-thead"></thead>
+                        <tbody id="attendees-tbody"></tbody>
                     </table>
 
-                    <!-- 하단 확인 문구 -->
                     <div id="sheet-footer-wrap" class="mt-8 text-center text-xs text-slate-600">
                         <p id="sheet-footer-note">위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.</p>
                     </div>
@@ -362,13 +334,9 @@
         </div>
     </section>
 
-    <!-- ==========================================
-         VIEW 3: 참석자 모바일 서명 화면 (QR 스캔 시 진입)
-    =========================================== -->
+    <!-- VIEW 3: 참석자 모바일 서명 화면 -->
     <section id="view-attendee" class="hidden flex-1 flex items-center justify-center p-4 bg-slate-100">
         <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
-            
-            <!-- 상단 헤더 (호스트 화면으로 복귀 버튼 포함) -->
             <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -380,7 +348,6 @@
                 </button>
             </div>
 
-            <!-- 행사 안내 요약 -->
             <div class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-4">
                 <h2 id="att-event-title" class="font-bold text-slate-900 text-base leading-snug mb-1.5">회의명</h2>
                 <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
@@ -389,9 +356,7 @@
                 </div>
             </div>
 
-            <!-- 서명 입력 폼 -->
             <div id="attendee-form-body" class="p-6 space-y-5">
-                <!-- 이름 선택 (체크된 참석자 버튼 목록 + 직접 입력 옵션) -->
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <label class="block text-xs font-bold text-slate-700">참석자 본인 선택 <span class="text-rose-500">*</span></label>
@@ -400,12 +365,8 @@
                         </button>
                     </div>
 
-                    <!-- 모드 1: 호스트가 체크한 참석자 버튼 그리드 -->
-                    <div id="att-select-grid" class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto p-1">
-                        <!-- 자바스크립트로 참석 대상자 버튼 렌더링 -->
-                    </div>
+                    <div id="att-select-grid" class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto p-1"></div>
 
-                    <!-- 모드 2: 외부인/미등록자 직접 이름 입력 -->
                     <div id="att-manual-wrap" class="hidden mt-2 grid grid-cols-3 gap-2">
                         <input type="text" id="att-position" placeholder="직위 (선택)"
                                class="col-span-1 px-3 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
@@ -414,7 +375,6 @@
                     </div>
                 </div>
 
-                <!-- 4. 서명 입력 영역 (직접 그리기 / 이미지 업로드 탭) -->
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <label class="block text-xs font-bold text-slate-700">서명 입력 <span class="text-rose-500">*</span></label>
@@ -424,7 +384,6 @@
                         </div>
                     </div>
 
-                    <!-- 직접 서명 캔버스 -->
                     <div id="sign-panel-draw" class="relative bg-white border-2 border-slate-200 rounded-2xl overflow-hidden">
                         <canvas id="mobile-sign-canvas" class="signature-canvas w-full h-40 block"></canvas>
                         <span id="canvas-placeholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
@@ -435,7 +394,6 @@
                         </button>
                     </div>
 
-                    <!-- 서명 이미지 업로드(자동 배경 제거 및 잉크 보정) -->
                     <div id="sign-panel-upload" class="hidden">
                         <label class="block border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50 rounded-2xl p-4 text-center cursor-pointer transition">
                             <input type="file" id="sign-file-input" accept="image/*" onchange="handleSignImageUpload(event)" class="hidden">
@@ -449,14 +407,12 @@
                     </div>
                 </div>
 
-                <!-- 제출 버튼 -->
                 <button type="button" id="submit-signature-btn" onclick="submitAttendeeSignature()" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
                     <i data-lucide="check-circle-2" class="w-5 h-5"></i>
                     <span>서명 제출하기</span>
                 </button>
             </div>
 
-            <!-- 동일 기기 서명 완료 잠금 안내 화면 -->
             <div id="attendee-locked-body" class="hidden p-8 text-center space-y-4">
                 <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto">
                     <i data-lucide="shield-check" class="w-8 h-8"></i>
@@ -475,7 +431,6 @@
                 </div>
             </div>
 
-            <!-- 제출 완료 화면 -->
             <div id="attendee-success-body" class="hidden p-8 text-center space-y-4">
                 <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
                     <i data-lucide="check" class="w-8 h-8"></i>
@@ -496,7 +451,6 @@
         </div>
     </section>
 
-    <!-- Firebase SDK (v11 모듈 방식: 설정값 입력 시 실시간 클라우드 동기화 자동 활성화) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -509,10 +463,6 @@
             collection
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // ==========================================================
-        // [중요] Firebase 콘솔(프로젝트 설정 > 내 앱)에서 복사한 config를 아래에 붙여넣으세요.
-        // apiKey를 입력하면 자동으로 Firebase 실시간 동기화 모드가 켜집니다.
-        // ==========================================================
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyBoqHO7-3OYJdZ0oOt5QDDQ_lTG_FN0JBI",
             authDomain: "sheet-b5461.firebaseapp.com",
@@ -680,9 +630,6 @@
     </script>
 
     <script>
-        // ==========================================
-        // 1. 애플리케이션 상태 관리 (인메모리 저장소 + 전체 구성원 마스터 명단)
-        // ==========================================
         const DEFAULT_ROSTER = [
             { name: '장세권', position: '교장' },
             { name: '이화정', position: '교감' },
@@ -738,7 +685,6 @@
             localStorage.setItem('qr_sign_roster_v4', JSON.stringify(state.masterRoster));
         }
 
-        // 동일 기기 서명 완료 기록 관리 (방 ID별로 같은 폰/브라우저 2회 이상 제출 차단)
         function getDeviceSignRecord(roomId) {
             if (!roomId) return null;
             try {
@@ -756,9 +702,7 @@
                     signedName: signedName || '',
                     signedAt: Date.now()
                 }));
-            } catch (e) {
-                // 스토리지 제한 시 무시
-            }
+            } catch (e) {}
         }
 
         async function syncRoomToCloud(room) {
@@ -777,7 +721,6 @@
             return { ok: true, localOnly: true };
         }
 
-        // Firestore 실시간 스냅샷 수신 시 화면 상태 동기화
         window.applyCloudRooms = function(cloudRooms) {
             state.hasReceivedCloudSnapshot = true;
             state.rooms = cloudRooms;
@@ -825,7 +768,6 @@
             }
         };
 
-        // 초기 샘플 회의 데이터 생성
         function initDemoData() {
             const sampleRoom = {
                 id: 'ROOM-2026',
@@ -852,7 +794,6 @@
             renderLobbyRooms();
         }
 
-        // 호스트 좌측 사이드바에 [전체 구성원 & 참석자 체크] UI 삽입
         function injectRosterPanelIntoHostSidebar() {
             const sidebar = document.querySelector('#view-host aside');
             if (!sidebar || document.getElementById('host-roster-card')) return;
@@ -891,9 +832,6 @@
             sidebar.insertBefore(rosterCard, sidebar.children[1]);
         }
 
-        // ==========================================
-        // 2. 화면 전환 및 로비(방 개설/입장/삭제) 로직
-        // ==========================================
         function switchView(viewName) {
             document.getElementById('view-lobby').classList.add('hidden');
             document.getElementById('view-host').classList.add('hidden');
@@ -911,7 +849,6 @@
             lucide.createIcons();
         }
 
-        // 로비에 최근 서명지 목록 그리기 (완료된 방 삭제 버튼 포함)
         function renderLobbyRooms() {
             const listEl = document.getElementById('recent-rooms-list');
             if (!listEl) return;
@@ -930,7 +867,7 @@
                 const signedCnt = room.attendees.filter(a => a.signature).length;
                 const totalCnt = room.attendees.length;
                 return `
-                    <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-2xl p-4 transition flex items-center justify-between gap-3">
+                    <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-2xl p-4 transition flex flex-col gap-3">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 mb-1">
                                 <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${escapeHTML(room.id)}</span>
@@ -939,12 +876,13 @@
                             <h4 class="font-bold text-sm text-white truncate">${escapeHTML(room.title)}</h4>
                             <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(room.date)} · 서명 ${signedCnt}/${totalCnt}명</p>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="enterHostRoom('${room.id}')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-700/60">
+                            <button type="button" onclick="enterHostRoom('${room.id}')" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
                                 관리하기
                             </button>
-                            <button type="button" onclick="confirmDeleteRoom('${room.id}')" class="p-2 bg-slate-700/70 hover:bg-rose-600 text-slate-300 hover:text-white rounded-xl transition cursor-pointer" title="서명지 방 삭제">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <button type="button" onclick="confirmDeleteRoom('${room.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-700/80 hover:bg-rose-600 text-slate-200 hover:text-white text-xs font-medium rounded-xl transition cursor-pointer" title="서명지 방 삭제">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>삭제</span>
                             </button>
                         </div>
                     </div>
@@ -953,7 +891,6 @@
             lucide.createIcons();
         }
 
-        // 호스트가 완료된 방 삭제 요청
         function confirmDeleteRoom(roomId) {
             const room = state.rooms.find(r => r.id === roomId);
             if (!room) return;
@@ -998,7 +935,6 @@
             }
         }
 
-        // 새 서명지 개설 폼 제출
         document.getElementById('create-room-form').addEventListener('submit', async function(e) {
             e.preventDefault();
             const title = document.getElementById('setup-title').value.trim();
@@ -1036,7 +972,6 @@
             switchView('host');
         });
 
-        // 기존 서명지 입장 (비밀번호 설정 시 확인)
         function enterHostRoom(roomId) {
             const room = state.rooms.find(r => r.id === roomId);
             if (!room) return;
@@ -1061,9 +996,6 @@
             }
         }
 
-        // ==========================================
-        // 3. 호스트 대시보드 & QR 생성 & 서명지 표 렌더링
-        // ==========================================
         function getCurrentRoom() {
             if (!state.rooms.length) return null;
             if (state.currentRoomId) {
@@ -1407,9 +1339,6 @@
             syncRoomToCloud(room);
         }
 
-        // ==========================================
-        // 4. 참석자 모바일 서명 캔버스 & 업로드 & 제출 로직
-        // ==========================================
         let canvas = null;
         let ctx = null;
         let isDrawing = false;
@@ -1846,9 +1775,6 @@
             }
         }
 
-        // ==========================================
-        // 5. 유틸리티 (토스트 알림, 커스텀 모달, XSS 방지)
-        // ==========================================
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -1902,7 +1828,6 @@
             }[m]));
         }
 
-        // 초기 실행
         window.onload = async function() {
             initDemoData();
             try {
@@ -1928,9 +1853,7 @@
                     }
                     return;
                 }
-            } catch (e) {
-                // 쿼리 파싱 실패 시 기본 로비 화면 유지
-            }
+            } catch (e) {}
             lucide.createIcons();
         };
     </script>
