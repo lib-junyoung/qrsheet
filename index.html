@@ -629,7 +629,6 @@
                 signInAnonymously(auth).catch((err) => {
                     console.error("익명 로그인 오류:", err);
                     updateConnectionBadge(`인증 오류 (${err.code || '설정확인'})`, "error");
-                    // 익명 인증 없이도 공개 읽기 규칙이 켜져 있으면 구독 시도
                     subscribePublicRooms();
                 });
             } catch (err) {
@@ -706,7 +705,6 @@
             isSubmitting: false
         };
 
-        // 아직 서명이 없는 기존 방에 예전/짧은 명단이 들어있을 경우 새 25명 기본 명단으로 맞춥니다.
         function syncRoomRosterIfStale(room) {
             if (!room || !Array.isArray(room.attendees)) return false;
             const hasAnySignature = room.attendees.some(a => Boolean(a && a.signature));
@@ -732,7 +730,6 @@
             return true;
         }
 
-        // 방의 명단과 왼쪽 전체 구성원 체크 명단(masterRoster)을 함께 동기화합니다.
         function syncMasterRosterWithRoom(room) {
             if (!room || !Array.isArray(room.attendees)) return;
             const hasOldSample = state.masterRoster.some(m => m && m.name === '김민수');
