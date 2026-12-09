@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 QR 전자 서명지</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode.js 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* 서명 패드 터치 스크롤 방지 */
+        canvas.signature-canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+        /* 수기 잉크 느낌을 살리는 블렌드 효과 */
+        .handwritten-ink {
+            mix-blend-mode: multiply;
+            filter: contrast(1.15);
+        }
+        /* A4 인쇄 전용 스타일 */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 15mm;
+            }
+            body {
+                background-color: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .print-sheet {
+                box-shadow: none !important;
+                border: none !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+            }
+            .print-table th, .print-table td {
+                border: 1px solid #1e293b !important;
+                color: #0f172a !important;
+            }
+            .print-table th {
+                background-color: #f8fafc !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            /* 인쇄 시 행이 페이지 중간에서 잘리지 않고 아랫선까지 깔끔하게 유지 */
+            .print-table tr,
+            .print-table th,
+            .print-table td {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .handwritten-ink {
+                mix-blend-mode: multiply !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- 알림 메시지 토스트 (alert 대체용) -->
+    <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- 커스텀 확인/비밀번호 모달 (confirm/prompt 대체용) -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 transform transition-all">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">알림</h3>
+            <p id="modal-desc" class="text-sm text-slate-600 mb-4"></p>
+            <div id="modal-input-wrap" class="hidden mb-4">
+                <input type="password" id="modal-input" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="비밀번호 입력">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button id="modal-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">취소</button>
+                <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         VIEW 1: 시작 화면 (로비 - 호스트 개설 / 기존 회의 입장)
+    =========================================== -->
+    <section id="view-lobby" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            <!-- 좌측: 새 서명지(방) 개설 -->
+            <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8 flex flex-col justify-between">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-4">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>호스트 전용 개설</span>
+                    </div>
+                    <h1 class="text-2xl font-bold text-slate-900 mb-2">새 QR 서명지 만들기</h1>
+                    <p class="text-sm text-slate-500 mb-6">회의나 세미나 정보를 입력하면 참석자용 QR코드와 실시간 서명지가 즉시 생성됩니다.</p>
+
+                    <form id="create-room-form" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">1. 회의(행사)명 <span class="text-rose-500">*</span></label>
+                            <input type="text" id="setup-title" required value="2026년 4분기 정기 업무 보고 및 전략 회의"
+                                   class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                                   placeholder="예: 2026 신입사원 오리엔테이션">
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">2. 일시 <span class="text-rose-500">*</span></label>
+                                <input type="text" id="setup-date" required value="2026. 12. 08 (화) 16:30"
+                                       class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                                       placeholder="예: 2026.12.08 14:00">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">3. 장소 <span class="text-rose-500">*</span></label>
+                                <input type="text" id="setup-location" required value="본사 3층 대회의실 (A홀)"
+                                       class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                                       placeholder="예: 대회의실">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">호스트 이름 (선택)</label>
+                                <input type="text" id="setup-host" value="지대리"
+                                       class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                                       placeholder="담당자명">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">관리 비밀번호 (선택)</label>
+                                <input type="password" id="setup-pin" maxlength="8"
+                                       class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                                       placeholder="예: 1234 (미입력시 공개)">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full mt-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="qr-code" class="w-4 h-4"></i>
+                            <span>서명지 및 QR코드 생성하기</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 우측: 기존 서명지 목록 / 안내 -->
+            <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-6">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-300">최근 생성된 서명지</span>
+                        <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                            로컬 체험 모드 (Firebase 설정 전)
+                        </span>
+                    </div>
+
+                    <div id="recent-rooms-list" class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                        <!-- 자바스크립트로 최근 방 목록 렌더링 -->
+                    </div>
+                </div>
+
+                <div class="relative z-10 mt-6 pt-5 border-t border-slate-800">
+                    <div class="flex items-start gap-3 text-xs text-slate-400 leading-relaxed">
+                        <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                        <p>
+                            호스트 화면에서 <strong>전체 구성원 명단</strong>을 관리하고 오늘 참석할 인원만 체크하면, 서명지에 이름이 자동 배치되고 참석자는 자기 이름만 골라 바로 서명할 수 있습니다.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         VIEW 2: 호스트 대시보드 (QR 띄우기 + 실시간 현황 + A4 인쇄)
+    =========================================== -->
+    <section id="view-host" class="hidden flex-1 flex flex-col">
+        <!-- 상단 호스트 네비게이션 (인쇄 시 숨김) -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button onclick="switchView('lobby')" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition" title="목록으로 돌아가기">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    </button>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 text-[11px] font-bold bg-indigo-100 text-indigo-700 rounded-md">HOST</span>
+                            <h2 id="nav-room-title" class="font-bold text-slate-900 text-sm sm:text-base truncate max-w-[200px] sm:max-w-md">회의명</h2>
+                        </div>
+                        <p class="text-xs text-slate-500">참석자 코드: <span id="nav-room-code" class="font-mono font-semibold text-slate-700"></span></p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="openAttendeeSimulator()" class="flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition cursor-pointer">
+                        <i data-lucide="smartphone" class="w-4 h-4"></i>
+                        <span>참석자 서명창 열기 (QR체험)</span>
+                    </button>
+                    <button onclick="window.print()" class="flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-xs transition cursor-pointer">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>서명지 인쇄 / PDF</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 호스트 메인 작업 영역 -->
+        <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- 좌측 패널: 참석자용 QR코드 & 환경설정 수정 (인쇄 시 숨김) -->
+            <aside class="lg:col-span-4 space-y-5 no-print">
+                <!-- QR 코드 카드 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
+                <span class="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-full mb-2">참석자 스캔용 QR</span>
+                <h3 class="font-bold text-slate-900 text-base mb-1">참석자 서명 접속 QR</h3>
+                <p class="text-xs text-slate-500 mb-3">미리보기 환경에서는 아래 '서명창 열기'로 바로 체험하세요</p>
+
+                <div class="bg-white p-4 rounded-2xl border-2 border-dashed border-slate-200 inline-flex items-center justify-center mx-auto mb-2">
+                    <div id="qrcode-box"></div>
+                </div>
+                <p id="qr-target-url" class="text-[11px] font-mono text-slate-400 break-all bg-slate-50 rounded-lg px-2.5 py-1.5 mb-4"></p>
+
+                <div class="flex flex-col gap-2">
+                        <button onclick="openAttendeeSimulator()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                            <span>이 화면에서 바로 참석자 서명해보기</span>
+                        </button>
+                        <button onclick="copyShareLink()" class="w-full py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>참석자 접속 링크 복사</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 호스트 환경설정 빠른 수정 카드 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                            <i data-lucide="settings" class="w-4 h-4 text-slate-500"></i>
+                            <span>서명지 정보 수정</span>
+                        </h4>
+                        <span class="text-[11px] text-emerald-600 font-medium">실시간 반영됨</span>
+                    </div>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-500 mb-1">문서 제목</label>
+                            <input type="text" id="edit-doc-title" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="예: 참 석 자 서 명 지">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 mb-1">회의(행사)명</label>
+                            <input type="text" id="edit-title" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 mb-1">일시</label>
+                            <input type="text" id="edit-date" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 mb-1">장소</label>
+                            <input type="text" id="edit-location" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 mb-1">주관/담당</label>
+                            <input type="text" id="edit-host" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 mb-1">하단 확인 문구 (비우면 숨김)</label>
+                            <input type="text" id="edit-footer-note" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="하단 문구 입력 또는 비우기">
+                        </div>
+                        <div class="pt-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                <input type="checkbox" id="edit-show-position" checked onchange="toggleShowPosition(this.checked)" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                <span class="font-semibold text-slate-700">서명지 표에 '직위' 열 표시</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- 우측 패널: 실제 A4 인쇄 서명지 양식 미리보기 -->
+            <main class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 print-sheet">
+                <div id="print-doc-wrapper" class="w-full max-w-full">
+                    <!-- 문서 헤더 및 행사 기본 정보 표 -->
+                    <div id="print-top-meta-group" class="w-full">
+                        <div class="text-center border-b-2 border-slate-900 pb-4 mb-5">
+                            <h1 id="sheet-doc-title" class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">참 석 자 서 명 지</h1>
+                        </div>
+
+                        <table class="w-full table-fixed border-collapse border border-slate-800 text-sm mb-5 print-table">
+                            <tbody>
+                                <tr>
+                                    <th class="w-28 bg-slate-50 border border-slate-800 px-3 py-2 text-left font-bold text-slate-800">회의(행사)명</th>
+                                    <td id="sheet-title" colspan="3" class="border border-slate-800 px-3 py-2 font-semibold text-slate-900"></td>
+                                </tr>
+                                <tr>
+                                    <th class="w-28 bg-slate-50 border border-slate-800 px-3 py-2 text-left font-bold text-slate-800">일 시</th>
+                                    <td id="sheet-date" class="w-48 border border-slate-800 px-3 py-2 text-slate-800 whitespace-nowrap"></td>
+                                    <th class="w-24 bg-slate-50 border border-slate-800 px-3 py-2 text-left font-bold text-slate-800">장 소</th>
+                                    <td id="sheet-location" class="border border-slate-800 px-3 py-2 text-slate-800 whitespace-nowrap"></td>
+                                </tr>
+                                <tr>
+                                    <th class="w-28 bg-slate-50 border border-slate-800 px-3 py-2 text-left font-bold text-slate-800">주관/담당</th>
+                                    <td id="sheet-host" class="w-48 border border-slate-800 px-3 py-2 text-slate-800"></td>
+                                    <th class="w-24 bg-slate-50 border border-slate-800 px-3 py-2 text-left font-bold text-slate-800">서명 현황</th>
+                                    <td class="border border-slate-800 px-3 py-2 font-bold text-indigo-700 print:text-black whitespace-nowrap">
+                                        <span id="sheet-signed-count">0</span> / <span id="sheet-total-count">0</span> 명
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- 참석자 서명 리스트 표 -->
+                    <table id="main-attendees-table" class="w-full table-fixed border-collapse border border-slate-800 text-sm print-table">
+                        <thead id="attendees-thead">
+                            <!-- 직위 표시 여부에 따라 동적 렌더링 -->
+                        </thead>
+                        <tbody id="attendees-tbody">
+                            <!-- 참석자 행들이 동적으로 렌더링됨 -->
+                        </tbody>
+                    </table>
+
+                    <!-- 하단 확인 문구 -->
+                    <div id="sheet-footer-wrap" class="mt-8 text-center text-xs text-slate-600">
+                        <p id="sheet-footer-note">위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.</p>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- 호스트 좌측 패널 하단: 전체 구성원 명단 & 오늘 참석자 체크 영역 (스크립트에서 사이드바에 삽입) -->
+    </section>
+
+    <!-- ==========================================
+         VIEW 3: 참석자 모바일 서명 화면 (QR 스캔 시 진입)
+    =========================================== -->
+    <section id="view-attendee" class="hidden flex-1 flex items-center justify-center p-4 bg-slate-100">
+        <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+            
+            <!-- 상단 헤더 (호스트 화면으로 복귀 버튼 포함) -->
+            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-xs font-semibold text-slate-300">모바일 전자 서명</span>
+                </div>
+                <button onclick="switchView('host')" class="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1 cursor-pointer">
+                    <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                    <span>호스트 화면으로</span>
+                </button>
+            </div>
+
+            <!-- 행사 안내 요약 -->
+            <div class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-4">
+                <h2 id="att-event-title" class="font-bold text-slate-900 text-base leading-snug mb-1.5">회의명</h2>
+                <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-indigo-600"></i> <span id="att-event-date"></span></span>
+                    <span class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-indigo-600"></i> <span id="att-event-location"></span></span>
+                </div>
+            </div>
+
+            <!-- 서명 입력 폼 -->
+            <div id="attendee-form-body" class="p-6 space-y-5">
+                <!-- 이름 선택 (체크된 참석자 버튼 목록 + 직접 입력 옵션) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block text-xs font-bold text-slate-700">참석자 본인 선택 <span class="text-rose-500">*</span></label>
+                        <button type="button" id="toggle-manual-name-btn" onclick="toggleManualNameMode()" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer">
+                            + 명단에 없으면 직접 입력
+                        </button>
+                    </div>
+
+                    <!-- 모드 1: 호스트가 체크한 참석자 버튼 그리드 -->
+                    <div id="att-select-grid" class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto p-1">
+                        <!-- 자바스크립트로 참석 대상자 버튼 렌더링 -->
+                    </div>
+
+                    <!-- 모드 2: 외부인/미등록자 직접 이름 입력 -->
+                    <div id="att-manual-wrap" class="hidden mt-2 grid grid-cols-3 gap-2">
+                        <input type="text" id="att-position" placeholder="직위 (선택)"
+                               class="col-span-1 px-3 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                        <input type="text" id="att-name" placeholder="성명 입력 (예: 홍길동)"
+                               class="col-span-2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    </div>
+                </div>
+
+                <!-- 4. 서명 입력 영역 (직접 그리기 / 이미지 업로드 탭) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block text-xs font-bold text-slate-700">서명 입력 <span class="text-rose-500">*</span></label>
+                        <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                            <button type="button" id="tab-sign-draw" onclick="setSignMode('draw')" class="px-3 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition cursor-pointer">직접 서명</button>
+                            <button type="button" id="tab-sign-upload" onclick="setSignMode('upload')" class="px-3 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition cursor-pointer">이미지 업로드</button>
+                        </div>
+                    </div>
+
+                    <!-- 직접 서명 캔버스 -->
+                    <div id="sign-panel-draw" class="relative bg-white border-2 border-slate-200 rounded-2xl overflow-hidden">
+                        <canvas id="mobile-sign-canvas" class="signature-canvas w-full h-40 block"></canvas>
+                        <span id="canvas-placeholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+                            여기에 손가락이나 펜으로 서명하세요
+                        </span>
+                        <button type="button" onclick="clearMobileCanvas()" class="absolute bottom-2.5 right-2.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold rounded-lg transition cursor-pointer">
+                            지우기
+                        </button>
+                    </div>
+
+                    <!-- 서명 이미지 업로드(자동 배경 제거 및 잉크 보정) -->
+                    <div id="sign-panel-upload" class="hidden">
+                        <label class="block border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50 rounded-2xl p-4 text-center cursor-pointer transition">
+                            <input type="file" id="sign-file-input" accept="image/*" onchange="handleSignImageUpload(event)" class="hidden">
+                            <div id="upload-placeholder" class="py-4 space-y-1">
+                                <i data-lucide="upload-cloud" class="w-7 h-7 text-indigo-500 mx-auto"></i>
+                                <p class="text-xs font-bold text-slate-700">사인/도장 사진 선택 (배경 자동 제거)</p>
+                                <p class="text-[11px] text-slate-400">흰 종이에 쓴 사진도 수기 잉크처럼 보정됩니다</p>
+                            </div>
+                            <img id="upload-preview" alt="서명 미리보기" class="hidden max-h-32 mx-auto object-contain handwritten-ink">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 제출 버튼 -->
+                <button type="button" onclick="submitAttendeeSignature()" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    <span>서명 제출하기</span>
+                </button>
+            </div>
+
+            <!-- 제출 완료 화면 -->
+            <div id="attendee-success-body" class="hidden p-8 text-center space-y-4">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                    <i data-lucide="check" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-900">서명이 완료되었습니다!</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">
+                    <strong id="success-name" class="text-slate-800"></strong>님의 서명이 호스트의 서명지에 실시간으로 등록되었습니다.
+                </p>
+                <div class="pt-4 flex flex-col gap-2">
+                    <button onclick="switchView('host')" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition cursor-pointer">
+                        호스트 서명지 표에서 확인하기
+                    </button>
+                    <button onclick="resetAttendeeForm()" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition cursor-pointer">
+                        다른 참석자 추가 서명하기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Firebase SDK (v11 모듈 방식: 설정값 입력 시 실시간 클라우드 동기화 자동 활성화) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            setDoc,
+            onSnapshot,
+            collection
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================================
+        // [중요] Firebase 콘솔(프로젝트 설정 > 내 앱)에서 복사한 config를 아래에 붙여넣으세요.
+        // apiKey를 입력하면 자동으로 Firebase 실시간 동기화 모드가 켜집니다.
+        // ==========================================================
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBoqHO7-3OYJdZ0oOt5QDDQ_lTG_FN0JBI",
+            authDomain: "sheet-b5461.firebaseapp.com",
+            projectId: "sheet-b5461",
+            storageBucket: "sheet-b5461.firebasestorage.app",
+            messagingSenderId: "648657964711",
+            appId: "1:648657964711:web:6855a5262852584ef4d582"
+        };
+
+        const APP_ID = "smart-qr-attendance-v1";
+        const isFirebaseConfigured = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeRooms = null;
+
+        window.firebaseBridge = {
+            enabled: isFirebaseConfigured,
+            ready: false,
+            async saveRoom(room) {
+                if (!isFirebaseConfigured || !db || !currentUser) return false;
+                try {
+                    const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", room.id);
+                    await setDoc(roomRef, {
+                        ...room,
+                        updatedAt: Date.now(),
+                        updatedBy: currentUser.uid
+                    }, { merge: false });
+                    return true;
+                } catch (err) {
+                    console.error("Firestore 서명지 저장 오류:", err);
+                    return false;
+                }
+            }
+        };
+
+        function updateConnectionBadge(statusText, mode) {
+            const badge = document.getElementById("connection-badge");
+            if (!badge) return;
+            if (mode === "live") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>${statusText}`;
+            } else if (mode === "error") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30";
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>${statusText}`;
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30";
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>${statusText}`;
+            }
+        }
+
+        function subscribePublicRooms() {
+            if (!db || !currentUser || unsubscribeRooms) return;
+            const roomsCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms");
+
+            unsubscribeRooms = onSnapshot(
+                roomsCol,
+                (snapshot) => {
+                    const cloudRooms = [];
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        if (data && data.id) {
+                            cloudRooms.push({
+                                ...data,
+                                attendees: Array.isArray(data.attendees) ? data.attendees : []
+                            });
+                        }
+                    });
+
+                    cloudRooms.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+                    if (cloudRooms.length > 0 && typeof window.applyCloudRooms === "function") {
+                        window.applyCloudRooms(cloudRooms);
+                    } else if (cloudRooms.length === 0 && typeof window.seedDefaultRoomToCloud === "function") {
+                        window.seedDefaultRoomToCloud();
+                    }
+
+                    window.firebaseBridge.ready = true;
+                    updateConnectionBadge("Firebase 실시간 연결됨", "live");
+                },
+                (err) => {
+                    console.error("Firestore 실시간 구독 오류:", err);
+                    updateConnectionBadge("Firebase 권한/연결 확인 필요", "error");
+                }
+            );
+        }
+
+        if (isFirebaseConfigured) {
+            try {
+                updateConnectionBadge("Firebase 인증 연결 중...", "live");
+                const app = initializeApp(FIREBASE_CONFIG);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        subscribePublicRooms();
+                    }
+                });
+
+                await signInAnonymously(auth);
+            } catch (err) {
+                console.error("Firebase 초기화 실패:", err);
+                updateConnectionBadge("Firebase 설정 오류", "error");
+            }
+        } else {
+            updateConnectionBadge("로컬 체험 모드 (Firebase 설정 전)", "local");
+        }
+    </script>
+
+    <script>
+        // ==========================================
+        // 1. 애플리케이션 상태 관리 (인메모리 저장소 + 전체 구성원 마스터 명단)
+        // ==========================================
+        const DEFAULT_ROSTER = [
+            { name: '장세권', position: '교장' },
+            { name: '이화정', position: '교감' },
+            { name: '최수빈', position: '교사' },
+            { name: '최윤진', position: '교사' },
+            { name: '노영은', position: '교사' },
+            { name: '안경옥', position: '교사' },
+            { name: '윤지원', position: '교사' },
+            { name: '임종욱', position: '교사' },
+            { name: '정미라', position: '교사' },
+            { name: '이승호', position: '교사' },
+            { name: '박준영', position: '교사' },
+            { name: '원유화', position: '교사' },
+            { name: '홍유현', position: '교사' },
+            { name: '정덕기', position: '행정실장' },
+            { name: '우미화', position: '주무관' },
+            { name: '박진숙', position: '교육공무직' },
+            { name: '정연아', position: '교육공무직' },
+            { name: '권혜경', position: '교육공무직' },
+            { name: '신숙', position: '교육공무직' },
+            { name: '이영주', position: '교육공무직' },
+            { name: '최윤형', position: '교육공무직' },
+            { name: '최출선', position: '교육공무직' },
+            { name: '김남홍', position: '시설당직원' },
+            { name: '마이클', position: '원어민교사' },
+            { name: '고현희', position: '방과후지원인력' }
+        ];
+
+        // 저장된 로컬스토리지 명단 불러오기 (새 교직원 명단 기준 v4)
+        function loadMasterRoster() {
+            const raw = JSON.parse(localStorage.getItem('qr_sign_roster_v4') || 'null');
+            if (Array.isArray(raw)) return raw;
+            return DEFAULT_ROSTER.map(m => ({ ...m }));
+        }
+
+        function parseNameAndPosition(str) {
+            const parts = String(str || '').trim().split(/\s+/);
+            if (parts.length >= 2) {
+                return { name: parts[0], position: parts.slice(1).join(' ') };
+            }
+            return { name: parts[0] || '', position: '' };
+        }
+
+        function formatMemberLabel(member) {
+            return member.position ? `${member.name} ${member.position}` : member.name;
+        }
+
+        const state = {
+            rooms: [],
+            currentRoomId: null,
+            masterRoster: loadMasterRoster(),
+            signMode: 'draw', // 'draw' | 'upload'
+            uploadedDataUrl: null,
+            hasDrawn: false,
+            selectedAttendeeKey: '',
+            isManualName: false
+        };
+
+        function saveMasterRoster() {
+            localStorage.setItem('qr_sign_roster_v4', JSON.stringify(state.masterRoster));
+        }
+
+        function syncRoomToCloud(room) {
+            if (!room) return;
+            room.updatedAt = Date.now();
+            if (window.firebaseBridge && window.firebaseBridge.enabled && window.firebaseBridge.ready) {
+                window.firebaseBridge.saveRoom(room);
+            }
+        }
+
+        // Firestore 실시간 스냅샷 수신 시 화면 상태 동기화
+        window.applyCloudRooms = function(cloudRooms) {
+            state.rooms = cloudRooms;
+            if (!state.currentRoomId && state.rooms.length > 0) {
+                state.currentRoomId = state.rooms[0].id;
+            }
+            renderLobbyRooms();
+
+            const activeRoom = getCurrentRoom();
+            if (!activeRoom) return;
+
+            const isHostVisible = !document.getElementById('view-host').classList.contains('hidden');
+            const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
+
+            if (isHostVisible) {
+                updateSheetDisplay();
+                renderHostRosterCheckboxes();
+                renderAttendeesTable();
+            } else if (isAttendeeVisible) {
+                document.getElementById('att-event-title').textContent = activeRoom.title;
+                document.getElementById('att-event-date').textContent = activeRoom.date;
+                document.getElementById('att-event-location').textContent = activeRoom.location;
+                renderAttendeeNameButtons(activeRoom);
+            }
+        };
+
+        window.seedDefaultRoomToCloud = function() {
+            const existing = state.rooms[0];
+            if (existing) {
+                syncRoomToCloud(existing);
+            }
+        };
+
+        // 초기 샘플 회의 데이터 생성 (미리 지정된 참석자 명단 포함)
+        function initDemoData() {
+            const sampleRoom = {
+                id: 'ROOM-2026',
+                docTitle: '참 석 자 서 명 지',
+                title: '2026년 4분기 정기 업무 보고 및 전략 회의',
+                date: '2026. 12. 08 (화) 16:30',
+                location: '본사 3층 대회의실 (A홀)',
+                host: '박준영',
+                footerNote: '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.',
+                showPosition: true,
+                pin: '',
+                // 호스트가 오늘 참석 대상으로 체크한 인원 리스트 (기본 25명 전체 세팅)
+                attendees: DEFAULT_ROSTER.map((member, idx) => ({
+                    id: `att-${idx + 1}`,
+                    name: member.name,
+                    position: member.position,
+                    time: '',
+                    signature: null
+                }))
+            };
+            state.rooms.push(sampleRoom);
+            injectRosterPanelIntoHostSidebar();
+            renderLobbyRooms();
+        }
+
+        // 호스트 좌측 사이드바에 [전체 구성원 & 참석자 체크] UI 삽입
+        function injectRosterPanelIntoHostSidebar() {
+            const sidebar = document.querySelector('#view-host aside');
+            if (!sidebar || document.getElementById('host-roster-card')) return;
+
+            const rosterCard = document.createElement('div');
+            rosterCard.id = 'host-roster-card';
+            rosterCard.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 p-5';
+            rosterCard.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h4 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                        <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                        <span>오늘 참석 대상자 체크</span>
+                    </h4>
+                    <div class="flex items-center gap-2 text-[11px]">
+                        <button type="button" onclick="toggleAllRoster(true)" class="text-indigo-600 hover:underline font-semibold cursor-pointer">전체선택</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="toggleAllRoster(false)" class="text-slate-500 hover:underline cursor-pointer">해제</button>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-500 mb-3">체크한 인원만 서명지 명단에 올라갑니다.</p>
+
+                <!-- 구성원 추가 입력창 (직위 + 성명) -->
+                <div class="flex gap-1.5 mb-3">
+                    <input type="text" id="new-roster-position" placeholder="직위"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('new-roster-name').focus();}"
+                           class="w-20 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <input type="text" id="new-roster-name" placeholder="성명 입력"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault(); addRosterMember();}"
+                           class="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <button type="button" onclick="addRosterMember()" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                        추가
+                    </button>
+                </div>
+
+                <!-- 체크박스 명단 리스트 -->
+                <div id="host-roster-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
+            `;
+            // QR 카드 바로 아래에 배치
+            sidebar.insertBefore(rosterCard, sidebar.children[1]);
+        }
+
+        // 샘플 필기체 서명 SVG 데이터 URL 생성기
+        function generateSampleSignatureSVG(name) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60" viewBox="0 0 180 60">
+                <path d="M25,38 C40,15 55,48 70,28 C82,12 95,45 115,25 C128,15 140,42 158,30" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/>
+                <text x="90" y="37" font-family="cursive, serif" font-size="18" font-style="italic" fill="#0f172a" opacity="0.85" text-anchor="middle">${name}</text>
+            </svg>`;
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+        }
+
+        // ==========================================
+        // 2. 화면 전환 및 로비(방 개설/입장) 로직
+        // ==========================================
+        function switchView(viewName) {
+            document.getElementById('view-lobby').classList.add('hidden');
+            document.getElementById('view-host').classList.add('hidden');
+            document.getElementById('view-attendee').classList.add('hidden');
+
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+            if (viewName === 'lobby') {
+                renderLobbyRooms();
+            } else if (viewName === 'host') {
+                renderHostDashboard();
+            } else if (viewName === 'attendee') {
+                setupAttendeeView();
+            }
+            lucide.createIcons();
+        }
+
+        // 로비에 최근 서명지 목록 그리기
+        function renderLobbyRooms() {
+            const listEl = document.getElementById('recent-rooms-list');
+            if (state.rooms.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">생성된 서명지가 없습니다.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = state.rooms.map(room => `
+                <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-2xl p-4 transition flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${room.id}</span>
+                            ${room.pin ? `<span class="text-[11px] text-amber-300 flex items-center gap-0.5"><i data-lucide="lock" class="w-3 h-3"></i> 보호됨</span>` : ''}
+                        </div>
+                        <h4 class="font-bold text-sm text-white truncate">${escapeHTML(room.title)}</h4>
+                        <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(room.date)} · 서명 ${room.attendees.filter(a => a.signature).length}/${room.attendees.length}명</p>
+                    </div>
+                    <button onclick="enterHostRoom('${room.id}')" class="shrink-0 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
+                        관리하기
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // 새 서명지 개설 폼 제출
+        document.getElementById('create-room-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = document.getElementById('setup-title').value.trim();
+            const date = document.getElementById('setup-date').value.trim();
+            const location = document.getElementById('setup-location').value.trim();
+            const host = document.getElementById('setup-host').value.trim() || '담당자';
+            const pin = document.getElementById('setup-pin').value.trim();
+
+            const randomCode = 'RM-' + Math.floor(1000 + Math.random() * 9000);
+            const newRoom = {
+                id: randomCode,
+                docTitle: '참 석 자 서 명 지',
+                title,
+                date,
+                location,
+                host,
+                footerNote: '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.',
+                showPosition: true,
+                pin,
+                attendees: []
+            };
+
+            state.rooms.unshift(newRoom);
+            state.currentRoomId = newRoom.id;
+            syncRoomToCloud(newRoom);
+            showToast('새 QR 서명지가 생성되었습니다!');
+            switchView('host');
+        });
+
+        // 기존 서명지 입장 (비밀번호 설정 시 확인)
+        function enterHostRoom(roomId) {
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+
+            if (room.pin) {
+                openModal({
+                    title: '호스트 비밀번호 확인',
+                    desc: '이 서명지를 관리하려면 설정된 비밀번호를 입력하세요.',
+                    showInput: true,
+                    onConfirm: (val) => {
+                        if (val === room.pin) {
+                            state.currentRoomId = room.id;
+                            switchView('host');
+                        } else {
+                            showToast('비밀번호가 일치하지 않습니다.', 'error');
+                        }
+                    }
+                });
+            } else {
+                state.currentRoomId = room.id;
+                switchView('host');
+            }
+        }
+
+        // ==========================================
+        // 3. 호스트 대시보드 & QR 생성 & 서명지 표 렌더링
+        // ==========================================
+        function getCurrentRoom() {
+            return state.rooms.find(r => r.id === state.currentRoomId);
+        }
+
+        function renderHostDashboard() {
+            const room = getCurrentRoom();
+            if (!room) return;
+
+            // 네비게이션 및 입력 필드 세팅
+            document.getElementById('nav-room-title').textContent = room.title;
+            document.getElementById('nav-room-code').textContent = room.id;
+            document.getElementById('edit-doc-title').value = room.docTitle !== undefined ? room.docTitle : '참 석 자 서 명 지';
+            document.getElementById('edit-title').value = room.title;
+            document.getElementById('edit-date').value = room.date;
+            document.getElementById('edit-location').value = room.location;
+            document.getElementById('edit-host').value = room.host || '';
+            document.getElementById('edit-footer-note').value = room.footerNote !== undefined ? room.footerNote : '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.';
+            document.getElementById('edit-show-position').checked = room.showPosition !== false;
+
+            // A4 서명지 헤더 업데이트
+            updateSheetDisplay();
+
+            // QR 코드 생성 (중복 origin 방지를 위해 URL 객체로 안전하게 조립)
+            const qrContainer = document.getElementById('qrcode-box');
+            qrContainer.innerHTML = '';
+            const shareUrl = buildShareUrl(room.id);
+            document.getElementById('qr-target-url').textContent = shareUrl;
+            new QRCode(qrContainer, {
+                text: shareUrl,
+                width: 164,
+                height: 164,
+                colorDark: '#0f172a',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+        }
+
+        // 현재 환경의 origin과 pathname이 중복/깨진 경우를 방어하여 공유 URL 생성
+        function buildShareUrl(roomId) {
+            try {
+                const parsed = new URL(window.location.href);
+                parsed.searchParams.set('room', roomId);
+                parsed.searchParams.set('mode', 'sign');
+                return parsed.toString();
+            } catch (err) {
+                return `?room=${encodeURIComponent(roomId)}&mode=sign`;
+            }
+        }
+
+        // 호스트 환경설정 수정 시 서명지 시트에 실시간 반영
+        function updateRoomMeta() {
+            const room = getCurrentRoom();
+            if (!room) return;
+            room.docTitle = document.getElementById('edit-doc-title').value;
+            room.title = document.getElementById('edit-title').value;
+            room.date = document.getElementById('edit-date').value;
+            room.location = document.getElementById('edit-location').value;
+            room.host = document.getElementById('edit-host').value;
+            room.footerNote = document.getElementById('edit-footer-note').value;
+            document.getElementById('nav-room-title').textContent = room.title || '회의명 미입력';
+            updateSheetDisplay();
+            syncRoomToCloud(room);
+        }
+
+        // 직위 열 표시/숨김 토글
+        function toggleShowPosition(isShown) {
+            const room = getCurrentRoom();
+            if (!room) return;
+            room.showPosition = isShown;
+            renderAttendeesTable();
+            syncRoomToCloud(room);
+        }
+
+        // 서명지 시트 상단 정보, 현황 카운트 및 하단 문구 업데이트
+        function updateSheetDisplay() {
+            const room = getCurrentRoom();
+            if (!room) return;
+
+            const docTitleEl = document.getElementById('sheet-doc-title');
+            if (docTitleEl) {
+                docTitleEl.textContent = room.docTitle !== undefined ? room.docTitle : '참 석 자 서 명 지';
+            }
+            document.getElementById('sheet-title').textContent = room.title || '';
+            document.getElementById('sheet-date').textContent = room.date || '';
+            document.getElementById('sheet-location').textContent = room.location || '';
+            document.getElementById('sheet-host').textContent = room.host || '';
+
+            const signedCount = room.attendees.filter(a => Boolean(a.signature)).length;
+            document.getElementById('sheet-signed-count').textContent = signedCount;
+            document.getElementById('sheet-total-count').textContent = room.attendees.length;
+
+            const footerWrap = document.getElementById('sheet-footer-wrap');
+            const footerNoteEl = document.getElementById('sheet-footer-note');
+            const noteText = room.footerNote !== undefined ? room.footerNote.trim() : '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.';
+            if (footerWrap && footerNoteEl) {
+                if (noteText) {
+                    footerNoteEl.textContent = noteText;
+                    footerWrap.classList.remove('hidden');
+                } else {
+                    footerWrap.classList.add('hidden');
+                }
+            }
+        }
+
+        // 전체 구성원 마스터 명단 렌더링 (체크박스로 오늘 참석자 선택)
+        function renderHostRosterCheckboxes() {
+            const room = getCurrentRoom();
+            const listEl = document.getElementById('host-roster-list');
+            if (!room || !listEl) return;
+
+            const checkedKeys = new Set(room.attendees.map(a => `${a.name}||${a.position || ''}`));
+
+            if (state.masterRoster.length === 0) {
+                listEl.innerHTML = `<p class="text-[11px] text-slate-400 py-3 text-center">등록된 구성원이 없습니다. 위에서 추가해 주세요.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = state.masterRoster.map((member, idx) => {
+                const key = `${member.name}||${member.position || ''}`;
+                const isChecked = checkedKeys.has(key);
+                const attObj = room.attendees.find(a => a.name === member.name && (a.position || '') === (member.position || ''));
+                const isSigned = Boolean(attObj && attObj.signature);
+                const labelText = formatMemberLabel(member);
+
+                return `
+                    <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${isChecked ? 'bg-indigo-50/70 border-indigo-200' : 'bg-slate-50/70 border-slate-100 hover:bg-slate-100/70'} cursor-pointer transition">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleMemberAttendance(${idx}, this.checked)"
+                                   class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                            <span class="text-xs font-medium text-slate-800 truncate">${escapeHTML(labelText)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${isSigned ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">서명완료</span>` : ''}
+                            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); removeRosterMember(${idx});"
+                                    class="text-slate-400 hover:text-rose-500 p-0.5 rounded transition cursor-pointer" title="명단에서 삭제">
+                                <i data-lucide="x" class="w-3 h-3"></i>
+                            </button>
+                        </div>
+                    </label>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // 새 구성원 마스터 명단에 추가
+        function addRosterMember() {
+            const posEl = document.getElementById('new-roster-position');
+            const nameEl = document.getElementById('new-roster-name');
+            if (!nameEl) return;
+            const position = posEl ? posEl.value.trim() : '';
+            const name = nameEl.value.trim();
+            if (!name) {
+                showToast('추가할 성명을 입력해 주세요.', 'error');
+                return;
+            }
+            if (state.masterRoster.some(m => m.name === name && (m.position || '') === position)) {
+                showToast('이미 명단에 있는 구성원입니다.', 'error');
+                return;
+            }
+            const newMember = { name, position };
+            state.masterRoster.push(newMember);
+            saveMasterRoster();
+            if (posEl) posEl.value = '';
+            nameEl.value = '';
+
+            // 추가한 구성원을 바로 오늘 참석자로도 포함
+            const room = getCurrentRoom();
+            if (room && !room.attendees.some(a => a.name === name && (a.position || '') === position)) {
+                room.attendees.push({
+                    id: 'att-' + Date.now(),
+                    name,
+                    position,
+                    time: '',
+                    signature: null
+                });
+            }
+
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+            syncRoomToCloud(room);
+            showToast(`${formatMemberLabel(newMember)}님이 명단에 추가되었습니다.`);
+        }
+
+        // 마스터 명단에서 구성원 제거
+        function removeRosterMember(idx) {
+            const target = state.masterRoster[idx];
+            if (!target) return;
+            state.masterRoster.splice(idx, 1);
+            saveMasterRoster();
+            const room = getCurrentRoom();
+            if (room) {
+                room.attendees = room.attendees.filter(a => !(a.name === target.name && (a.position || '') === (target.position || '')));
+                syncRoomToCloud(room);
+            }
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+        }
+
+        // 개별 참석 대상자 체크/해제
+        function toggleMemberAttendance(idx, isChecked) {
+            const room = getCurrentRoom();
+            const member = state.masterRoster[idx];
+            if (!room || !member) return;
+
+            if (isChecked) {
+                if (!room.attendees.some(a => a.name === member.name && (a.position || '') === (member.position || ''))) {
+                    room.attendees.push({
+                        id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        name: member.name,
+                        position: member.position || '',
+                        time: '',
+                        signature: null
+                    });
+                }
+            } else {
+                const target = room.attendees.find(a => a.name === member.name && (a.position || '') === (member.position || ''));
+                if (target && target.signature) {
+                    showToast('이미 서명을 마친 인원입니다. 표 우측 [제외] 버튼으로 정리해 주세요.', 'error');
+                    renderHostRosterCheckboxes();
+                    return;
+                }
+                room.attendees = room.attendees.filter(a => !(a.name === member.name && (a.position || '') === (member.position || '')));
+            }
+
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+            syncRoomToCloud(room);
+        }
+
+        // 전체 선택 / 전체 해제
+        function toggleAllRoster(selectAll) {
+            const room = getCurrentRoom();
+            if (!room) return;
+
+            if (selectAll) {
+                state.masterRoster.forEach((member, idx) => {
+                    if (!room.attendees.some(a => a.name === member.name && (a.position || '') === (member.position || ''))) {
+                        room.attendees.push({
+                            id: 'att-' + Date.now() + '-' + idx,
+                            name: member.name,
+                            position: member.position || '',
+                            time: '',
+                            signature: null
+                        });
+                    }
+                });
+            } else {
+                // 서명 완료된 인원은 보존하고 미서명 대기 인원만 해제
+                room.attendees = room.attendees.filter(a => Boolean(a.signature));
+            }
+
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+            syncRoomToCloud(room);
+        }
+
+        // 호스트 서명지 테이블 렌더링 (직위 열 표시 옵션 반영)
+        function renderAttendeesTable() {
+            const room = getCurrentRoom();
+            const thead = document.getElementById('attendees-thead');
+            const tbody = document.getElementById('attendees-tbody');
+            if (!room || !thead || !tbody) return;
+
+            const showPos = room.showPosition !== false;
+            updateSheetDisplay();
+
+            if (showPos) {
+                thead.innerHTML = `
+                    <tr class="bg-slate-100">
+                        <th rowspan="2" class="w-14 border border-slate-800 py-2 px-1.5 text-center font-bold align-middle">연번</th>
+                        <th colspan="2" class="border border-slate-800 py-1.5 px-2 text-center font-bold align-middle">참석자</th>
+                        <th rowspan="2" class="border border-slate-800 py-2 px-3 text-center font-bold align-middle">서 명 (자필 / 인)</th>
+                        <th rowspan="2" class="w-24 border border-slate-800 py-2 px-1.5 text-center font-bold align-middle">확인 시간</th>
+                        <th rowspan="2" class="w-12 border border-slate-800 py-2 px-1 text-center font-bold align-middle no-print">제외</th>
+                    </tr>
+                    <tr class="bg-slate-100">
+                        <th class="w-24 border border-slate-800 py-1.5 px-1.5 text-center font-bold align-middle">직위</th>
+                        <th class="w-24 border border-slate-800 py-1.5 px-1.5 text-center font-bold align-middle">성명</th>
+                    </tr>
+                `;
+            } else {
+                thead.innerHTML = `
+                    <tr class="bg-slate-100">
+                        <th class="w-14 border border-slate-800 py-2.5 px-1.5 text-center font-bold align-middle">연번</th>
+                        <th class="w-36 border border-slate-800 py-2.5 px-3 text-center font-bold align-middle">참석자 성명</th>
+                        <th class="border border-slate-800 py-2.5 px-3 text-center font-bold align-middle">서 명 (자필 / 인)</th>
+                        <th class="w-24 border border-slate-800 py-2.5 px-1.5 text-center font-bold align-middle">확인 시간</th>
+                        <th class="w-12 border border-slate-800 py-2.5 px-1 text-center font-bold align-middle no-print">제외</th>
+                    </tr>
+                `;
+            }
+
+            if (room.attendees.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${showPos ? 6 : 5}" class="border border-slate-800 py-8 px-4 text-center text-xs text-slate-400">
+                            좌측 '오늘 참석 대상자 체크'에서 인원을 선택하거나, 참석자 서명창에서 서명을 진행해 주세요.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = room.attendees.map((att, index) => {
+                const signCellContent = att.signature
+                    ? `<img src="${att.signature}" alt="${escapeHTML(att.name)} 서명" class="max-h-11 mx-auto object-contain handwritten-ink">`
+                    : ``;
+
+                const nameCells = showPos
+                    ? `<td class="border border-slate-800 px-1.5 py-1.5 text-center align-middle text-xs sm:text-sm text-slate-800 break-keep">${escapeHTML(att.position || '')}</td>
+                       <td class="border border-slate-800 px-1.5 py-1.5 text-center align-middle text-xs sm:text-sm font-semibold text-slate-900 break-keep">${escapeHTML(att.name)}</td>`
+                    : `<td class="border border-slate-800 px-3 py-1.5 text-center align-middle text-xs sm:text-sm font-semibold text-slate-900 break-keep">${escapeHTML(att.name)}</td>`;
+
+                return `
+                    <tr class="h-14">
+                        <td class="border border-slate-800 px-1.5 py-1.5 text-center align-middle font-medium text-slate-700">${index + 1}</td>
+                        ${nameCells}
+                        <td class="border border-slate-800 px-3 py-1.5 text-center align-middle">${signCellContent}</td>
+                        <td class="border border-slate-800 px-1.5 py-1.5 text-center align-middle text-xs text-slate-600">${att.time ? escapeHTML(att.time) : '-'}</td>
+                        <td class="border border-slate-800 px-1 py-1.5 text-center align-middle no-print">
+                            <button type="button" onclick="removeAttendeeRow('${att.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded transition cursor-pointer" title="서명지 행 제외">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5 inline"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // 서명지 표에서 특정 행 제거
+        function removeAttendeeRow(attId) {
+            const room = getCurrentRoom();
+            if (!room) return;
+            room.attendees = room.attendees.filter(a => a.id !== attId);
+            renderHostRosterCheckboxes();
+            renderAttendeesTable();
+            syncRoomToCloud(room);
+        }
+
+        // ==========================================
+        // 4. 참석자 모바일 서명 캔버스 & 업로드 & 제출 로직
+        // ==========================================
+        let canvas = null;
+        let ctx = null;
+        let isDrawing = false;
+
+        function openAttendeeSimulator() {
+            resetAttendeeForm();
+            switchView('attendee');
+        }
+
+        function setupAttendeeView() {
+            const room = getCurrentRoom() || state.rooms[0];
+            if (!room) return;
+            state.currentRoomId = room.id;
+
+            document.getElementById('att-event-title').textContent = room.title;
+            document.getElementById('att-event-date').textContent = room.date;
+            document.getElementById('att-event-location').textContent = room.location;
+
+            renderAttendeeNameButtons(room);
+            setSignMode('draw');
+            setTimeout(initMobileCanvas, 40);
+        }
+
+        function renderAttendeeNameButtons(room) {
+            const gridEl = document.getElementById('att-select-grid');
+            if (!gridEl) return;
+
+            if (room.attendees.length === 0) {
+                gridEl.innerHTML = `<p class="col-span-2 text-xs text-slate-400 text-center py-3">미리 체크된 명단이 없습니다. 아래 '직접 입력'을 이용해 주세요.</p>`;
+                return;
+            }
+
+            gridEl.innerHTML = room.attendees.map(att => {
+                const isSelected = !state.isManualName && state.selectedAttendeeKey === att.id;
+                const isSigned = Boolean(att.signature);
+                const displayLabel = room.showPosition !== false && att.position ? `${att.name} ${att.position}` : att.name;
+                return `
+                    <button type="button" onclick="selectAttendeeName('${att.id}')"
+                            class="px-3 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-1 transition cursor-pointer ${
+                                isSelected
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : isSigned
+                                        ? 'bg-emerald-50/70 text-slate-700 border-emerald-200 hover:border-emerald-300'
+                                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50/50 hover:border-indigo-300'
+                            }">
+                        <span class="truncate">${escapeHTML(displayLabel)}</span>
+                        ${isSigned ? `<span class="text-[10px] px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'} shrink-0">완료</span>` : ''}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectAttendeeName(attId) {
+            state.isManualName = false;
+            state.selectedAttendeeKey = attId;
+            document.getElementById('att-manual-wrap').classList.add('hidden');
+            document.getElementById('toggle-manual-name-btn').textContent = '+ 명단에 없으면 직접 입력';
+            const room = getCurrentRoom();
+            if (room) renderAttendeeNameButtons(room);
+        }
+
+        function toggleManualNameMode() {
+            state.isManualName = !state.isManualName;
+            const manualWrap = document.getElementById('att-manual-wrap');
+            const btn = document.getElementById('toggle-manual-name-btn');
+            if (state.isManualName) {
+                state.selectedAttendeeKey = '';
+                manualWrap.classList.remove('hidden');
+                btn.textContent = '명단에서 선택하기';
+                document.getElementById('att-name').focus();
+            } else {
+                manualWrap.classList.add('hidden');
+                btn.textContent = '+ 명단에 없으면 직접 입력';
+            }
+            const room = getCurrentRoom();
+            if (room) renderAttendeeNameButtons(room);
+        }
+
+        function resetAttendeeForm() {
+            state.selectedAttendeeKey = '';
+            state.isManualName = false;
+            state.uploadedDataUrl = null;
+            state.hasDrawn = false;
+
+            const manualPosInput = document.getElementById('att-position');
+            if (manualPosInput) manualPosInput.value = '';
+            const manualInput = document.getElementById('att-name');
+            if (manualInput) manualInput.value = '';
+            const manualWrap = document.getElementById('att-manual-wrap');
+            if (manualWrap) manualWrap.classList.add('hidden');
+            const toggleBtn = document.getElementById('toggle-manual-name-btn');
+            if (toggleBtn) toggleBtn.textContent = '+ 명단에 없으면 직접 입력';
+
+            const fileInput = document.getElementById('sign-file-input');
+            if (fileInput) fileInput.value = '';
+            const previewImg = document.getElementById('upload-preview');
+            if (previewImg) {
+                previewImg.src = '';
+                previewImg.classList.add('hidden');
+            }
+            const uploadPlaceholder = document.getElementById('upload-placeholder');
+            if (uploadPlaceholder) uploadPlaceholder.classList.remove('hidden');
+
+            document.getElementById('attendee-success-body').classList.add('hidden');
+            document.getElementById('attendee-form-body').classList.remove('hidden');
+
+            const room = getCurrentRoom() || state.rooms[0];
+            if (room) renderAttendeeNameButtons(room);
+            clearMobileCanvas();
+        }
+
+        // 고해상도 서명 캔버스 초기화 및 포인터 이벤트 연결
+        function initMobileCanvas() {
+            canvas = document.getElementById('mobile-sign-canvas');
+            if (!canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const width = Math.max(rect.width, 260);
+            const height = Math.max(rect.height, 140);
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+
+            ctx = canvas.getContext('2d');
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(dpr, dpr);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.8;
+
+            state.hasDrawn = false;
+            document.getElementById('canvas-placeholder').classList.remove('hidden');
+
+            if (!canvas.dataset.bound) {
+                canvas.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    canvas.setPointerCapture(e.pointerId);
+                    startStroke(e);
+                });
+                canvas.addEventListener('pointermove', (e) => {
+                    if (!isDrawing) return;
+                    e.preventDefault();
+                    moveStroke(e);
+                });
+                canvas.addEventListener('pointerup', (e) => {
+                    e.preventDefault();
+                    endStroke();
+                });
+                canvas.addEventListener('pointercancel', endStroke);
+                canvas.dataset.bound = 'true';
+            }
+        }
+
+        function copyShareLink() {
+            const room = getCurrentRoom();
+            if (!room) return;
+            const shareUrl = buildShareUrl(room.id);
+            const tempInput = document.createElement('input');
+            tempInput.value = shareUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('참석자 접속 주소가 클립보드에 복사되었습니다!');
+        }
+
+        function getCanvasCoords(clientEvent) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: clientEvent.clientX - rect.left,
+                y: clientEvent.clientY - rect.top
+            };
+        }
+
+        function startStroke(e) {
+            isDrawing = true;
+            state.hasDrawn = true;
+            document.getElementById('canvas-placeholder').classList.add('hidden');
+            const pos = getCanvasCoords(e);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+        }
+
+        function moveStroke(e) {
+            if (!isDrawing) return;
+            const pos = getCanvasCoords(e);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        }
+
+        function endStroke() {
+            isDrawing = false;
+        }
+
+        function clearMobileCanvas() {
+            if (!canvas || !ctx) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            state.hasDrawn = false;
+            document.getElementById('canvas-placeholder').classList.remove('hidden');
+        }
+
+        // 서명 입력 모드 전환 ('draw' | 'upload')
+        function setSignMode(mode) {
+            state.signMode = mode;
+            const tabDraw = document.getElementById('tab-sign-draw');
+            const tabUpload = document.getElementById('tab-sign-upload');
+            const panelDraw = document.getElementById('sign-panel-draw');
+            const panelUpload = document.getElementById('sign-panel-upload');
+
+            if (mode === 'draw') {
+                tabDraw.className = 'px-3 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition cursor-pointer';
+                tabUpload.className = 'px-3 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition cursor-pointer';
+                panelDraw.classList.remove('hidden');
+                panelUpload.classList.add('hidden');
+                setTimeout(initMobileCanvas, 30);
+            } else {
+                tabUpload.className = 'px-3 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition cursor-pointer';
+                tabDraw.className = 'px-3 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition cursor-pointer';
+                panelUpload.classList.remove('hidden');
+                panelDraw.classList.add('hidden');
+            }
+            lucide.createIcons();
+        }
+
+        // 서명 이미지 업로드 시 자동 배경 제거(누끼) 및 잉크 선명화 처리
+        function handleSignImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const offCanvas = document.createElement('canvas');
+                    const maxDim = 500;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = (h * maxDim) / w; w = maxDim; }
+                        else { w = (w * maxDim) / h; h = maxDim; }
+                    }
+                    offCanvas.width = w;
+                    offCanvas.height = h;
+                    const oCtx = offCanvas.getContext('2d');
+                    oCtx.drawImage(img, 0, 0, w, h);
+
+                    // 픽셀 단위 분석: 밝은 종이 배경을 투명하게 날리고 펜 선은 진하게 보정
+                    const imgData = oCtx.getImageData(0, 0, w, h);
+                    const data = imgData.data;
+                    for (let i = 0; i < data.length; i += 4) {
+                        const r = data[i], g = data[i + 1], b = data[i + 2];
+                        const brightness = (r + g + b) / 3;
+                        if (brightness > 195) {
+                            // 종이 배경 투명화
+                            data[i + 3] = 0;
+                        } else {
+                            // 잉크 선명도 강화 (수기 느낌)
+                            data[i] = Math.max(0, r * 0.65);
+                            data[i + 1] = Math.max(0, g * 0.65);
+                            data[i + 2] = Math.max(0, b * 0.75);
+                            data[i + 3] = 255;
+                        }
+                    }
+                    oCtx.putImageData(imgData, 0, 0);
+
+                    state.uploadedDataUrl = offCanvas.toDataURL('image/png');
+                    const previewImg = document.getElementById('upload-preview');
+                    previewImg.src = state.uploadedDataUrl;
+                    previewImg.classList.remove('hidden');
+                    document.getElementById('upload-placeholder').classList.add('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 참석자 서명 최종 제출 (사전 등록된 참석자 칸에 매칭하거나 신규 추가)
+        function submitAttendeeSignature() {
+            const room = getCurrentRoom();
+            if (!room) return;
+
+            let targetAttendee = null;
+            let manualName = '';
+            let manualPosition = '';
+
+            if (state.isManualName) {
+                manualName = document.getElementById('att-name').value.trim();
+                manualPosition = document.getElementById('att-position').value.trim();
+                if (!manualName) {
+                    showToast('참석자 성명을 입력해 주세요.', 'error');
+                    return;
+                }
+            } else {
+                targetAttendee = room.attendees.find(a => a.id === state.selectedAttendeeKey);
+                if (!targetAttendee) {
+                    showToast('본인 이름을 먼저 선택해 주세요.', 'error');
+                    return;
+                }
+            }
+
+            let finalSignature = '';
+            if (state.signMode === 'draw') {
+                if (!state.hasDrawn) {
+                    showToast('서명란에 직접 서명해 주세요.', 'error');
+                    return;
+                }
+                finalSignature = canvas.toDataURL('image/png');
+            } else {
+                if (!state.uploadedDataUrl) {
+                    showToast('서명 이미지 파일을 선택해 주세요.', 'error');
+                    return;
+                }
+                finalSignature = state.uploadedDataUrl;
+            }
+
+            const now = new Date();
+            const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+            let displaySubmittedName = '';
+
+            if (targetAttendee) {
+                targetAttendee.signature = finalSignature;
+                targetAttendee.time = timeStr;
+                displaySubmittedName = formatMemberLabel(targetAttendee);
+            } else {
+                const existing = room.attendees.find(a => a.name === manualName && (a.position || '') === manualPosition);
+                if (existing) {
+                    existing.signature = finalSignature;
+                    existing.time = timeStr;
+                } else {
+                    room.attendees.push({
+                        id: 'att-' + Date.now(),
+                        name: manualName,
+                        position: manualPosition,
+                        time: timeStr,
+                        signature: finalSignature
+                    });
+                }
+                displaySubmittedName = manualPosition ? `${manualName} ${manualPosition}` : manualName;
+            }
+
+            syncRoomToCloud(room);
+            document.getElementById('success-name').textContent = displaySubmittedName;
+            document.getElementById('attendee-form-body').classList.add('hidden');
+            document.getElementById('attendee-success-body').classList.remove('hidden');
+            showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
+        }
+
+        // ==========================================
+        // 5. 유틸리티 (토스트 알림, 커스텀 모달, XSS 방지)
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+            toast.className = `${bgClass} text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2`;
+            toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        function openModal({ title, desc, showInput = false, onConfirm }) {
+            const modal = document.getElementById('custom-modal');
+            const inputWrap = document.getElementById('modal-input-wrap');
+            const inputEl = document.getElementById('modal-input');
+
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-desc').textContent = desc;
+            inputEl.value = '';
+
+            if (showInput) inputWrap.classList.remove('hidden');
+            else inputWrap.classList.add('hidden');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (showInput) inputEl.focus();
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            document.getElementById('modal-cancel').onclick = close;
+            document.getElementById('modal-confirm').onclick = () => {
+                const val = inputEl.value;
+                close();
+                if (onConfirm) onConfirm(val);
+            };
+        }
+
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // 초기 실행
+        window.onload = function() {
+            initDemoData();
+            // URL 쿼리에 ?room=...&mode=sign 이 있으면 해당 방의 참석자 서명 화면으로 바로 진입
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const queryRoom = params.get('room');
+                const queryMode = params.get('mode');
+                if (queryRoom && queryMode === 'sign') {
+                    const targetRoom = state.rooms.find(r => r.id === queryRoom) || state.rooms[0];
+                    if (targetRoom) {
+                        state.currentRoomId = targetRoom.id;
+                        switchView('attendee');
+                        return;
+                    }
+                }
+            } catch (e) {
+                // 쿼리 파싱 실패 시 기본 로비 화면 유지
+            }
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
