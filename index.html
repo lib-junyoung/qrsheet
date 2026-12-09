@@ -678,6 +678,32 @@
             return member.position ? `${member.name} ${member.position}` : member.name;
         }
 
+        // 아직 서명이 없는 기존 방에 예전/짧은 명단이 들어있을 경우 새 25명 기본 명단으로 맞춥니다.
+        function syncRoomRosterIfStale(room) {
+            if (!room || !Array.isArray(room.attendees)) return false;
+            const hasAnySignature = room.attendees.some(a => Boolean(a && a.signature));
+            if (hasAnySignature) return false;
+
+            const currentRoster = Array.isArray(state.masterRoster) && state.masterRoster.length >= 25
+                ? state.masterRoster
+                : DEFAULT_ROSTER;
+
+            const isOldOrShortList =
+                room.attendees.length < currentRoster.length ||
+                !room.attendees.some(a => a && a.name === '장세권');
+
+            if (!isOldOrShortList) return false;
+
+            room.attendees = currentRoster.map((member, idx) => ({
+                id: `att-${room.id}-${idx + 1}`,
+                name: member.name,
+                position: member.position || '',
+                time: '',
+                signature: null
+            }));
+            return true;
+        }
+
         const state = {
             rooms: [],
             currentRoomId: null,
@@ -727,7 +753,14 @@
         }
 
         window.applyCloudRooms = function(cloudRooms) {
-            state.rooms = cloudRooms;
+            const normalizedRooms = cloudRooms.map(room => {
+                const updated = syncRoomRosterIfStale(room);
+                if (updated) {
+                    syncRoomToCloud(room);
+                }
+                return room;
+            });
+            state.rooms = normalizedRooms;
 
             if (!state.currentRoomId && state.rooms.length > 0) {
                 state.currentRoomId = state.rooms[0].id;
@@ -1003,6 +1036,10 @@
         function enterHostRoom(roomId) {
             const room = state.rooms.find(r => r.id === roomId);
             if (!room) return;
+
+            if (syncRoomRosterIfStale(room)) {
+                syncRoomToCloud(room);
+            }
 
             if (room.pin) {
                 openModal({
