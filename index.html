@@ -661,7 +661,9 @@
         function loadMasterRoster() {
             try {
                 const raw = JSON.parse(localStorage.getItem(ROSTER_STORAGE_KEY) || 'null');
-                if (Array.isArray(raw) && raw.length >= 25) return raw;
+                if (Array.isArray(raw) && raw.length >= 25 && !raw.some(m => m && m.name === '김민수')) {
+                    return raw;
+                }
             } catch (e) {}
             const fresh = DEFAULT_ROSTER.map(m => ({ ...m }));
             try {
@@ -704,25 +706,16 @@
             return true;
         }
 
-        const state = {
-            rooms: [],
-            currentRoomId: null,
-            masterRoster: loadMasterRoster(),
-            signMode: 'draw',
-            uploadedDataUrl: null,
-            hasDrawn: false,
-            selectedAttendeeKey: '',
-            isManualName: false,
-            isSubmitting: false
-        };
-
-        function getDeviceSignRecord(roomId) {
-            if (!roomId) return null;
-            try {
-                const raw = localStorage.getItem(`qr_sign_fb_device_${roomId}`);
-                return raw ? JSON.parse(raw) : null;
-            } catch (e) {
-                return null;
+        // 방의 명단과 왼쪽 전체 구성원 체크 명단(masterRoster)을 함께 동기화합니다.
+        function syncMasterRosterWithRoom(room) {
+            if (!room || !Array.isArray(room.attendees)) return;
+            const hasOldSample = state.masterRoster.some(m => m && m.name === '김민수');
+            if (hasOldSample || state.masterRoster.length < 25) {
+                const baseList = room.attendees.length >= 25
+                    ? room.attendees.map(a => ({ name: a.name, position: a.position || '' }))
+                    : DEFAULT_ROSTER.map(m => ({ ...m }));
+                state.masterRoster = baseList;
+                saveMasterRoster();
             }
         }
 
@@ -772,7 +765,7 @@
 
             const activeRoom = getCurrentRoom();
             if (!activeRoom) return;
-
+            syncMasterRosterWithRoom(activeRoom);
             const isHostVisible = !document.getElementById('view-host').classList.contains('hidden');
             const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
 
@@ -1076,7 +1069,7 @@
                 switchView('lobby');
                 return;
             }
-
+            syncMasterRosterWithRoom(room);
             document.getElementById('nav-room-title').textContent = room.title;
             document.getElementById('nav-room-code').textContent = room.id;
             document.getElementById('edit-doc-title').value = room.docTitle !== undefined ? room.docTitle : '참 석 자 서 명 지';
