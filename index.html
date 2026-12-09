@@ -251,6 +251,10 @@
                         </h4>
                         <span class="text-[11px] text-emerald-600 font-medium">실시간 반영됨</span>
                     </div>
+                    <div id="host-doc-size-indicator" class="mb-3 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between text-[11px]">
+                        <span class="text-slate-500">문서 추정 용량 (한도 1.00 MB)</span>
+                        <span id="doc-size-text" class="font-mono font-semibold text-emerald-700">0.0 KB (0%)</span>
+                    </div>
                     <div class="space-y-3 text-xs">
                         <div>
                             <label class="block text-slate-500 mb-1">문서 제목</label>
@@ -762,9 +766,106 @@
             } catch (e) {}
         }
 
+        // Firestore 문서 1개(1MB = 1,048,576 bytes) 한도 안전을 위해 서명 이미지를 경량화합니다.
+        // 참석 인원이 많아질수록 한 사람당 서명 용량을 자동으로 더 줄여 수백 명 규모에서도 1MB 한도를 넘지 않게 합니다.
+        function getCompressionOptionsForRoom(room, baseType = 'draw') {
+            const count = room && Array.isArray(room.attendees) ? room.attendees.length : 25;
+            if (count >= 150) {
+                return baseType === 'upload'
+                    ? { maxWidth: 140, maxHeight: 56, quality: 0.42 }
+                    : { maxWidth: 150, maxHeight: 60, quality: 0.45 };
+            }
+            if (count >= 70) {
+                return baseType === 'upload'
+                    ? { maxWidth: 170, maxHeight: 68, quality: 0.5 }
+                    : { maxWidth: 180, maxHeight: 72, quality: 0.52 };
+            }
+            return baseType === 'upload'
+                ? { maxWidth: 220, maxHeight: 90, quality: 0.65 }
+                : { maxWidth: 240, maxHeight: 96, quality: 0.68 };
+        }
+
+        function optimizeSignatureDataUrl(rawDataUrl, options = {}) {
+            return new Promise((resolve) => {
+                if (!rawDataUrl || typeof rawDataUrl !== 'string') {
+                    resolve(null);
+                    return;
+                }
+                const maxWidth = options.maxWidth || 240;
+                const maxHeight = options.maxHeight || 96;
+                const quality = options.quality || 0.68;
+
+                const img = new Image();
+                img.onload = function() {
+                    let w = img.width || maxWidth;
+                    let h = img.height || maxHeight;
+                    const ratio = Math.min(maxWidth / w, maxHeight / h, 1);
+                    w = Math.max(1, Math.round(w * ratio));
+                    h = Math.max(1, Math.round(h * ratio));
+
+                    const outCanvas = document.createElement('canvas');
+                    outCanvas.width = w;
+                    outCanvas.height = h;
+                    const oCtx = outCanvas.getContext('2d');
+
+                    // 투명 배경 서명도 인쇄/표시 시 깔끔하게 보이도록 흰색 배경 위에 합성 후 JPEG로 경량 압축
+                    oCtx.fillStyle = '#ffffff';
+                    oCtx.fillRect(0, 0, w, h);
+                    oCtx.drawImage(img, 0, 0, w, h);
+
+                    const compressed = outCanvas.toDataURL('image/jpeg', quality);
+                    resolve(compressed);
+                };
+                img.onerror = function() {
+                    resolve(rawDataUrl);
+                };
+                img.src = rawDataUrl;
+            });
+        }
+
+        function estimateRoomByteSize(room) {
+            if (!room) return 0;
+            try {
+                const jsonStr = JSON.stringify(room);
+                if (typeof TextEncoder !== 'undefined') {
+                    return new TextEncoder().encode(jsonStr).length;
+                }
+                return jsonStr.length;
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        function updateDocSizeIndicator(room) {
+            const targetRoom = room || getCurrentRoom();
+            const sizeEl = document.getElementById('doc-size-text');
+            if (!sizeEl || !targetRoom) return;
+
+            const bytes = estimateRoomByteSize(targetRoom);
+            const maxBytes = 1048576; // 1 MB
+            const pct = Math.min(999, ((bytes / maxBytes) * 100).toFixed(1));
+            const kbText = bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+
+            sizeEl.textContent = `${kbText} (${pct}%)`;
+            if (bytes >= maxBytes * 0.85) {
+                sizeEl.className = 'font-mono font-bold text-rose-600';
+            } else if (bytes >= maxBytes * 0.6) {
+                sizeEl.className = 'font-mono font-bold text-amber-600';
+            } else {
+                sizeEl.className = 'font-mono font-semibold text-emerald-700';
+            }
+        }
+
         async function syncRoomToCloud(room) {
             if (!room) return { ok: true, localOnly: true };
             room.updatedAt = Date.now();
+            updateDocSizeIndicator(room);
+
+            const byteSize = estimateRoomByteSize(room);
+            if (byteSize >= 1000000) {
+                return { ok: false, reason: 'size_limit' };
+            }
+
             if (window.firebaseBridge && window.firebaseBridge.enabled) {
                 return await window.firebaseBridge.saveRoom(room);
             }
@@ -1189,6 +1290,7 @@
             const signedCount = room.attendees.filter(a => Boolean(a.signature)).length;
             document.getElementById('sheet-signed-count').textContent = signedCount;
             document.getElementById('sheet-total-count').textContent = room.attendees.length;
+            updateDocSizeIndicator(room);
 
             const footerWrap = document.getElementById('sheet-footer-wrap');
             const footerNoteEl = document.getElementById('sheet-footer-note');
@@ -1953,13 +2055,19 @@
                     showToast('서명란에 직접 서명해 주세요.', 'error');
                     return;
                 }
-                signatureDataUrl = canvas.toDataURL('image/png');
+                signatureDataUrl = await optimizeSignatureDataUrl(
+                    canvas.toDataURL('image/png'),
+                    getCompressionOptionsForRoom(room, 'draw')
+                );
             } else {
                 if (!state.uploadedDataUrl) {
                     showToast('서명 이미지를 선택해 주세요.', 'error');
                     return;
                 }
-                signatureDataUrl = state.uploadedDataUrl;
+                signatureDataUrl = await optimizeSignatureDataUrl(
+                    state.uploadedDataUrl,
+                    getCompressionOptionsForRoom(room, 'upload')
+                );
             }
 
             const submitBtn = document.getElementById('submit-signature-btn');
@@ -1978,7 +2086,11 @@
 
                 const syncResult = await syncRoomToCloud(room);
                 if (syncResult && syncResult.ok === false && syncResult.reason !== 'disabled') {
-                    showToast('Firebase 저장이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.', 'error');
+                    if (syncResult.reason === 'size_limit') {
+                        showToast('서명지 문서 용량(1MB) 한도에 도달했습니다. 일부 항목을 정리해 주세요.', 'error');
+                    } else {
+                        showToast('Firebase 저장이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.', 'error');
+                    }
                     return;
                 }
 
@@ -1999,6 +2111,9 @@
                 }
 
                 showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
+            } catch (err) {
+                console.error('서명 제출 오류:', err);
+                showToast('서명 제출 중 오류가 발생했습니다.', 'error');
             } finally {
                 state.isSubmitting = false;
                 if (submitBtn) {
@@ -2011,6 +2126,7 @@
 
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
+            if (!container) return;
             const toast = document.createElement('div');
             const bgClass = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
             toast.className = `${bgClass} text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2`;
@@ -2031,6 +2147,7 @@
             const modal = document.getElementById('custom-modal');
             const inputWrap = document.getElementById('modal-input-wrap');
             const inputEl = document.getElementById('modal-input');
+            if (!modal || !inputWrap || !inputEl) return;
 
             document.getElementById('modal-title').textContent = title;
             document.getElementById('modal-desc').textContent = desc;
@@ -2057,7 +2174,7 @@
         }
 
         function escapeHTML(str) {
-            return String(str).replace(/[&<>"']/g, m => ({
+            return String(str ?? '').replace(/[&<>"']/g, m => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             }[m]));
         }
