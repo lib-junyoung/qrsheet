@@ -94,8 +94,8 @@
                 <input type="password" id="modal-input" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="비밀번호 입력">
             </div>
             <div class="flex justify-end gap-2">
-                <button id="modal-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">취소</button>
-                <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">확인</button>
+                <button id="modal-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">취소</button>
+                <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition cursor-pointer">확인</button>
             </div>
         </div>
     </div>
@@ -142,7 +142,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">호스트 이름 (선택)</label>
-                                <input type="text" id="setup-host" value="지대리"
+                                <input type="text" id="setup-host" value="박준영"
                                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
                                        placeholder="담당자명">
                             </div>
@@ -152,6 +152,17 @@
                                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition"
                                        placeholder="예: 1234 (미입력시 공개)">
                             </div>
+                        </div>
+
+                        <!-- 동일 기기 추가 서명 차단 초기 옵션 (기본 활성화) -->
+                        <div class="pt-1">
+                            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 cursor-pointer select-none">
+                                <input type="checkbox" id="setup-block-same-device" checked class="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                <div class="text-xs leading-snug">
+                                    <span class="font-bold text-slate-800 block">동일 기기 추가 서명 차단 (같은 폰 2회 이상 제출 금지)</span>
+                                    <span class="text-slate-500">한 스마트폰에서 1회 서명 제출 후 같은 기기로 다른 사람 이름 추가 제출을 막습니다.</span>
+                                </div>
+                            </label>
                         </div>
 
                         <button type="submit" class="w-full mt-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
@@ -182,7 +193,7 @@
                     <div class="flex items-start gap-3 text-xs text-slate-400 leading-relaxed">
                         <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
                         <p>
-                            호스트 화면에서 <strong>전체 구성원 명단</strong>을 관리하고 오늘 참석할 인원만 체크하면, 서명지에 이름이 자동 배치되고 참석자는 자기 이름만 골라 바로 서명할 수 있습니다.
+                            호스트 화면에서 <strong>전체 구성원 명단</strong>을 관리하고 오늘 참석할 인원만 체크하면, 서명지에 이름이 자동 배치되고 참석자는 자기 이름만 골라 바로 서명할 수 있습니다. 완료된 방은 우측 휴지통 버튼으로 정리할 수 있습니다.
                         </p>
                     </div>
                 </div>
@@ -198,7 +209,7 @@
         <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
-                    <button onclick="switchView('lobby')" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition" title="목록으로 돌아가기">
+                    <button onclick="switchView('lobby')" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer" title="목록으로 돌아가기">
                         <i data-lucide="arrow-left" class="w-5 h-5"></i>
                     </button>
                     <div>
@@ -229,17 +240,17 @@
             <!-- 좌측 패널: 참석자용 QR코드 & 환경설정 수정 (인쇄 시 숨김) -->
             <aside class="lg:col-span-4 space-y-5 no-print">
                 <!-- QR 코드 카드 -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
-                <span class="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-full mb-2">참석자 스캔용 QR</span>
-                <h3 class="font-bold text-slate-900 text-base mb-1">참석자 서명 접속 QR</h3>
-                <p class="text-xs text-slate-500 mb-3">미리보기 환경에서는 아래 '서명창 열기'로 바로 체험하세요</p>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
+                    <span class="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-full mb-2">참석자 스캔용 QR</span>
+                    <h3 class="font-bold text-slate-900 text-base mb-1">참석자 서명 접속 QR</h3>
+                    <p class="text-xs text-slate-500 mb-3">스마트폰 카메라로 스캔하거나 아래 버튼으로 체험하세요</p>
 
-                <div class="bg-white p-4 rounded-2xl border-2 border-dashed border-slate-200 inline-flex items-center justify-center mx-auto mb-2">
-                    <div id="qrcode-box"></div>
-                </div>
-                <p id="qr-target-url" class="text-[11px] font-mono text-slate-400 break-all bg-slate-50 rounded-lg px-2.5 py-1.5 mb-4"></p>
+                    <div class="bg-white p-4 rounded-2xl border-2 border-dashed border-slate-200 inline-flex items-center justify-center mx-auto mb-2">
+                        <div id="qrcode-box"></div>
+                    </div>
+                    <p id="qr-target-url" class="text-[11px] font-mono text-slate-400 break-all bg-slate-50 rounded-lg px-2.5 py-1.5 mb-4"></p>
 
-                <div class="flex flex-col gap-2">
+                    <div class="flex flex-col gap-2">
                         <button onclick="openAttendeeSimulator()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer">
                             <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
                             <span>이 화면에서 바로 참석자 서명해보기</span>
@@ -285,10 +296,14 @@
                             <label class="block text-slate-500 mb-1">하단 확인 문구 (비우면 숨김)</label>
                             <input type="text" id="edit-footer-note" oninput="updateRoomMeta()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="하단 문구 입력 또는 비우기">
                         </div>
-                        <div class="pt-1">
+                        <div class="pt-1 space-y-2">
                             <label class="inline-flex items-center gap-2 cursor-pointer select-none">
                                 <input type="checkbox" id="edit-show-position" checked onchange="toggleShowPosition(this.checked)" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
                                 <span class="font-semibold text-slate-700">서명지 표에 '직위' 열 표시</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none">
+                                <input type="checkbox" id="edit-block-same-device" checked onchange="toggleSameDeviceBlock(this.checked)" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                <span class="font-semibold text-slate-700">동일 기기 추가 서명 차단 (같은 폰 2회 이상 금지)</span>
                             </label>
                         </div>
                     </div>
@@ -345,8 +360,6 @@
                 </div>
             </main>
         </div>
-
-        <!-- 호스트 좌측 패널 하단: 전체 구성원 명단 & 오늘 참석자 체크 영역 (스크립트에서 사이드바에 삽입) -->
     </section>
 
     <!-- ==========================================
@@ -443,6 +456,25 @@
                 </button>
             </div>
 
+            <!-- 동일 기기 서명 완료 잠금 안내 화면 -->
+            <div id="attendee-locked-body" class="hidden p-8 text-center space-y-4">
+                <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto">
+                    <i data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-900">이 기기에서 이미 서명이 완료되었습니다</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">
+                    동일 기기 추가 서명 차단 설정에 따라, <strong id="locked-signed-name" class="text-slate-800"></strong>님의 서명 이후 같은 폰으로 다른 참석자 서명을 추가 제출할 수 없습니다.
+                </p>
+                <p class="text-xs text-slate-400">
+                    다른 분의 서명이 필요하면 본인 스마트폰으로 QR을 스캔해 주세요.
+                </p>
+                <div class="pt-3 flex flex-col gap-2">
+                    <button type="button" onclick="switchView('host')" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition cursor-pointer">
+                        호스트 서명지 표에서 확인하기
+                    </button>
+                </div>
+            </div>
+
             <!-- 제출 완료 화면 -->
             <div id="attendee-success-body" class="hidden p-8 text-center space-y-4">
                 <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
@@ -456,7 +488,7 @@
                     <button onclick="switchView('host')" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition cursor-pointer">
                         호스트 서명지 표에서 확인하기
                     </button>
-                    <button onclick="resetAttendeeForm()" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition cursor-pointer">
+                    <button id="btn-another-attendee" onclick="resetAttendeeForm()" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition cursor-pointer">
                         다른 참석자 추가 서명하기
                     </button>
                 </div>
@@ -472,6 +504,7 @@
             getFirestore,
             doc,
             setDoc,
+            deleteDoc,
             onSnapshot,
             collection
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -551,6 +584,21 @@
                     console.error("Firestore 서명지 저장 오류:", err);
                     return { ok: false, reason: err.code || err.message || "save_error" };
                 }
+            },
+            async deleteRoomDoc(roomId) {
+                if (!isFirebaseConfigured || !db) return { ok: false, reason: "disabled" };
+                const authed = await window.firebaseBridge.waitForAuth(5000);
+                if (!authed || !auth.currentUser) {
+                    return { ok: false, reason: "auth_failed" };
+                }
+                try {
+                    const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomId);
+                    await deleteDoc(roomRef);
+                    return { ok: true };
+                } catch (err) {
+                    console.error("Firestore 서명지 삭제 오류:", err);
+                    return { ok: false, reason: err.code || err.message || "delete_error" };
+                }
             }
         };
 
@@ -589,10 +637,8 @@
 
                     cloudRooms.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-                    if (cloudRooms.length > 0 && typeof window.applyCloudRooms === "function") {
+                    if (typeof window.applyCloudRooms === "function") {
                         window.applyCloudRooms(cloudRooms);
-                    } else if (cloudRooms.length === 0 && typeof window.seedDefaultRoomToCloud === "function") {
-                        window.seedDefaultRoomToCloud();
                     }
 
                     window.firebaseBridge.ready = true;
@@ -665,7 +711,6 @@
             { name: '고현희', position: '방과후지원인력' }
         ];
 
-        // 저장된 로컬스토리지 명단 불러오기 (새 교직원 명단 기준 v4)
         function loadMasterRoster() {
             const raw = JSON.parse(localStorage.getItem('qr_sign_roster_v4') || 'null');
             if (Array.isArray(raw)) return raw;
@@ -680,16 +725,40 @@
             rooms: [],
             currentRoomId: null,
             masterRoster: loadMasterRoster(),
-            signMode: 'draw', // 'draw' | 'upload'
+            signMode: 'draw',
             uploadedDataUrl: null,
             hasDrawn: false,
             selectedAttendeeKey: '',
             isManualName: false,
-            isSubmitting: false
+            isSubmitting: false,
+            hasReceivedCloudSnapshot: false
         };
 
         function saveMasterRoster() {
             localStorage.setItem('qr_sign_roster_v4', JSON.stringify(state.masterRoster));
+        }
+
+        // 동일 기기 서명 완료 기록 관리 (방 ID별로 같은 폰/브라우저 2회 이상 제출 차단)
+        function getDeviceSignRecord(roomId) {
+            if (!roomId) return null;
+            try {
+                const raw = localStorage.getItem(`qr_sign_device_lock_${roomId}`);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function setDeviceSignRecord(roomId, signedName) {
+            if (!roomId) return;
+            try {
+                localStorage.setItem(`qr_sign_device_lock_${roomId}`, JSON.stringify({
+                    signedName: signedName || '',
+                    signedAt: Date.now()
+                }));
+            } catch (e) {
+                // 스토리지 제한 시 무시
+            }
         }
 
         async function syncRoomToCloud(room) {
@@ -701,17 +770,28 @@
             return { ok: true, localOnly: true };
         }
 
+        async function deleteRoomFromCloud(roomId) {
+            if (window.firebaseBridge && window.firebaseBridge.enabled && typeof window.firebaseBridge.deleteRoomDoc === 'function') {
+                return await window.firebaseBridge.deleteRoomDoc(roomId);
+            }
+            return { ok: true, localOnly: true };
+        }
+
         // Firestore 실시간 스냅샷 수신 시 화면 상태 동기화
         window.applyCloudRooms = function(cloudRooms) {
+            state.hasReceivedCloudSnapshot = true;
             state.rooms = cloudRooms;
+
             if (!state.currentRoomId && state.rooms.length > 0) {
                 state.currentRoomId = state.rooms[0].id;
+            } else if (state.currentRoomId && !state.rooms.some(r => r.id === state.currentRoomId)) {
+                state.currentRoomId = state.rooms.length > 0 ? state.rooms[0].id : null;
             }
+
             renderLobbyRooms();
 
-            const activeRoom = getCurrentRoom() || state.rooms[0];
+            const activeRoom = getCurrentRoom();
             if (!activeRoom) return;
-            state.currentRoomId = activeRoom.id;
 
             const isHostVisible = !document.getElementById('view-host').classList.contains('hidden');
             const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
@@ -733,17 +813,9 @@
             }
         };
 
-        window.seedDefaultRoomToCloud = function() {
-            const existing = getCurrentRoom() || state.rooms[0];
-            if (existing) {
-                syncRoomToCloud(existing);
-            }
-        };
-
         window.onFirebaseAuthReady = function() {
-            const room = getCurrentRoom() || state.rooms[0];
+            const room = getCurrentRoom();
             if (!room) return;
-            state.currentRoomId = room.id;
             const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
             if (isAttendeeVisible) {
                 document.getElementById('att-event-title').textContent = room.title;
@@ -753,14 +825,7 @@
             }
         };
 
-        window.seedDefaultRoomToCloud = function() {
-            const existing = state.rooms[0];
-            if (existing) {
-                syncRoomToCloud(existing);
-            }
-        };
-
-        // 초기 샘플 회의 데이터 생성 (미리 지정된 참석자 명단 포함)
+        // 초기 샘플 회의 데이터 생성
         function initDemoData() {
             const sampleRoom = {
                 id: 'ROOM-2026',
@@ -771,8 +836,8 @@
                 host: '박준영',
                 footerNote: '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.',
                 showPosition: true,
+                preventDuplicateDeviceSign: true,
                 pin: '',
-                // 호스트가 오늘 참석 대상으로 체크한 인원 리스트 (기본 25명 전체 세팅)
                 attendees: DEFAULT_ROSTER.map((member, idx) => ({
                     id: `att-${idx + 1}`,
                     name: member.name,
@@ -782,6 +847,7 @@
                 }))
             };
             state.rooms.push(sampleRoom);
+            state.currentRoomId = sampleRoom.id;
             injectRosterPanelIntoHostSidebar();
             renderLobbyRooms();
         }
@@ -808,7 +874,6 @@
                 </div>
                 <p class="text-[11px] text-slate-500 mb-3">체크한 인원만 서명지 명단에 올라갑니다.</p>
 
-                <!-- 구성원 추가 입력창 (직위 + 성명) -->
                 <div class="flex gap-1.5 mb-3">
                     <input type="text" id="new-roster-position" placeholder="직위"
                            onkeydown="if(event.key==='Enter'){event.preventDefault(); document.getElementById('new-roster-name').focus();}"
@@ -821,14 +886,13 @@
                     </button>
                 </div>
 
-                <!-- 체크박스 명단 리스트 -->
                 <div id="host-roster-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
             `;
             sidebar.insertBefore(rosterCard, sidebar.children[1]);
         }
 
         // ==========================================
-        // 2. 화면 전환 및 로비(방 개설/입장) 로직
+        // 2. 화면 전환 및 로비(방 개설/입장/삭제) 로직
         // ==========================================
         function switchView(viewName) {
             document.getElementById('view-lobby').classList.add('hidden');
@@ -847,40 +911,102 @@
             lucide.createIcons();
         }
 
-        // 로비에 최근 서명지 목록 그리기
+        // 로비에 최근 서명지 목록 그리기 (완료된 방 삭제 버튼 포함)
         function renderLobbyRooms() {
             const listEl = document.getElementById('recent-rooms-list');
+            if (!listEl) return;
+
             if (state.rooms.length === 0) {
-                listEl.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">생성된 서명지가 없습니다.</p>`;
+                listEl.innerHTML = `
+                    <div class="py-8 text-center space-y-1">
+                        <p class="text-xs text-slate-300 font-medium">아직 생성된 서명지가 없습니다.</p>
+                        <p class="text-[11px] text-slate-500">왼쪽에서 새 서명지를 만들어 시작해 보세요.</p>
+                    </div>
+                `;
                 return;
             }
 
-            listEl.innerHTML = state.rooms.map(room => `
-                <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-2xl p-4 transition flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${room.id}</span>
-                            ${room.pin ? `<span class="text-[11px] text-amber-300 flex items-center gap-0.5"><i data-lucide="lock" class="w-3 h-3"></i> 보호됨</span>` : ''}
+            listEl.innerHTML = state.rooms.map(room => {
+                const signedCnt = room.attendees.filter(a => a.signature).length;
+                const totalCnt = room.attendees.length;
+                return `
+                    <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-2xl p-4 transition flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${escapeHTML(room.id)}</span>
+                                ${room.pin ? `<span class="text-[11px] text-amber-300 flex items-center gap-0.5"><i data-lucide="lock" class="w-3 h-3"></i> 보호됨</span>` : ''}
+                            </div>
+                            <h4 class="font-bold text-sm text-white truncate">${escapeHTML(room.title)}</h4>
+                            <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(room.date)} · 서명 ${signedCnt}/${totalCnt}명</p>
                         </div>
-                        <h4 class="font-bold text-sm text-white truncate">${escapeHTML(room.title)}</h4>
-                        <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(room.date)} · 서명 ${room.attendees.filter(a => a.signature).length}/${room.attendees.length}명</p>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="enterHostRoom('${room.id}')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
+                                관리하기
+                            </button>
+                            <button type="button" onclick="confirmDeleteRoom('${room.id}')" class="p-2 bg-slate-700/70 hover:bg-rose-600 text-slate-300 hover:text-white rounded-xl transition cursor-pointer" title="서명지 방 삭제">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
-                    <button onclick="enterHostRoom('${room.id}')" class="shrink-0 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
-                        관리하기
-                    </button>
-                </div>
-            `).join('');
+                `;
+            }).join('');
             lucide.createIcons();
         }
 
+        // 호스트가 완료된 방 삭제 요청
+        function confirmDeleteRoom(roomId) {
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+
+            const performDelete = async () => {
+                state.rooms = state.rooms.filter(r => r.id !== roomId);
+                if (state.currentRoomId === roomId) {
+                    state.currentRoomId = state.rooms.length > 0 ? state.rooms[0].id : null;
+                }
+                renderLobbyRooms();
+
+                const delResult = await deleteRoomFromCloud(roomId);
+                if (delResult && delResult.ok === false && delResult.reason !== 'disabled') {
+                    showToast('클라우드 삭제 중 문제가 발생했습니다.', 'error');
+                    return;
+                }
+                showToast(`'${room.title}' 서명지가 삭제되었습니다.`);
+            };
+
+            if (room.pin) {
+                openModal({
+                    title: '비밀번호 확인 후 방 삭제',
+                    desc: `'${room.title}' 서명지를 삭제하려면 설정된 관리 비밀번호를 입력하세요.`,
+                    showInput: true,
+                    onConfirm: (val) => {
+                        if (val === room.pin) {
+                            performDelete();
+                        } else {
+                            showToast('비밀번호가 일치하지 않아 삭제할 수 없습니다.', 'error');
+                        }
+                    }
+                });
+            } else {
+                openModal({
+                    title: '서명지 방 삭제',
+                    desc: `'${room.title}' 서명지와 수집된 서명 기록을 삭제하시겠습니까?`,
+                    showInput: false,
+                    onConfirm: () => {
+                        performDelete();
+                    }
+                });
+            }
+        }
+
         // 새 서명지 개설 폼 제출
-        document.getElementById('create-room-form').addEventListener('submit', function(e) {
+        document.getElementById('create-room-form').addEventListener('submit', async function(e) {
             e.preventDefault();
             const title = document.getElementById('setup-title').value.trim();
             const date = document.getElementById('setup-date').value.trim();
             const location = document.getElementById('setup-location').value.trim();
             const host = document.getElementById('setup-host').value.trim() || '담당자';
             const pin = document.getElementById('setup-pin').value.trim();
+            const preventDuplicateDeviceSign = document.getElementById('setup-block-same-device').checked;
 
             const randomCode = 'RM-' + Math.floor(1000 + Math.random() * 9000);
             const newRoom = {
@@ -892,13 +1018,20 @@
                 host,
                 footerNote: '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.',
                 showPosition: true,
+                preventDuplicateDeviceSign,
                 pin,
-                attendees: []
+                attendees: DEFAULT_ROSTER.map((member, idx) => ({
+                    id: `att-${Date.now()}-${idx + 1}`,
+                    name: member.name,
+                    position: member.position,
+                    time: '',
+                    signature: null
+                }))
             };
 
             state.rooms.unshift(newRoom);
             state.currentRoomId = newRoom.id;
-            syncRoomToCloud(newRoom);
+            await syncRoomToCloud(newRoom);
             showToast('새 QR 서명지가 생성되었습니다!');
             switchView('host');
         });
@@ -942,7 +1075,10 @@
 
         function renderHostDashboard() {
             const room = getCurrentRoom();
-            if (!room) return;
+            if (!room) {
+                switchView('lobby');
+                return;
+            }
 
             document.getElementById('nav-room-title').textContent = room.title;
             document.getElementById('nav-room-code').textContent = room.id;
@@ -953,6 +1089,7 @@
             document.getElementById('edit-host').value = room.host || '';
             document.getElementById('edit-footer-note').value = room.footerNote !== undefined ? room.footerNote : '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.';
             document.getElementById('edit-show-position').checked = room.showPosition !== false;
+            document.getElementById('edit-block-same-device').checked = room.preventDuplicateDeviceSign !== false;
 
             updateSheetDisplay();
 
@@ -1006,13 +1143,20 @@
             syncRoomToCloud(room);
         }
 
+        function toggleSameDeviceBlock(isBlocked) {
+            const room = getCurrentRoom();
+            if (!room) return;
+            room.preventDuplicateDeviceSign = isBlocked;
+            syncRoomToCloud(room);
+            showToast(isBlocked ? '동일 기기 추가 서명 차단이 켜졌습니다.' : '동일 기기 추가 서명 차단이 꺼졌습니다.');
+        }
+
         function updateSheetDisplay() {
             const room = getCurrentRoom();
             if (!room) return;
-
             const docTitleEl = document.getElementById('sheet-doc-title');
             if (docTitleEl) {
-                docTitleEl.textContent = room.docTitle !== undefined ? room.docTitle : '참 석 자 서 명 지';
+                docTitleEl.textContent = (room.docTitle && room.docTitle.trim()) ? room.docTitle : '참 석 자 서 명 지';
             }
             document.getElementById('sheet-title').textContent = room.title || '';
             document.getElementById('sheet-date').textContent = room.date || '';
@@ -1284,6 +1428,24 @@
             document.getElementById('att-event-date').textContent = room.date;
             document.getElementById('att-event-location').textContent = room.location;
 
+            const isDeviceBlocked = room.preventDuplicateDeviceSign !== false;
+            const deviceRecord = getDeviceSignRecord(room.id);
+            const formBody = document.getElementById('attendee-form-body');
+            const lockedBody = document.getElementById('attendee-locked-body');
+            const successBody = document.getElementById('attendee-success-body');
+
+            if (isDeviceBlocked && deviceRecord) {
+                formBody.classList.add('hidden');
+                successBody.classList.add('hidden');
+                lockedBody.classList.remove('hidden');
+                document.getElementById('locked-signed-name').textContent = deviceRecord.signedName || '본인';
+                return;
+            }
+
+            lockedBody.classList.add('hidden');
+            successBody.classList.add('hidden');
+            formBody.classList.remove('hidden');
+
             renderAttendeeNameButtons(room);
             setSignMode('draw');
             setTimeout(initMobileCanvas, 40);
@@ -1345,6 +1507,13 @@
         }
 
         function resetAttendeeForm() {
+            const room = getCurrentRoom() || state.rooms[0];
+            if (room && room.preventDuplicateDeviceSign !== false && getDeviceSignRecord(room.id)) {
+                setupAttendeeView();
+                showToast('이 기기에서는 이미 서명이 완료되어 추가 서명이 제한됩니다.', 'error');
+                return;
+            }
+
             state.selectedAttendeeKey = '';
             state.isManualName = false;
             state.uploadedDataUrl = null;
@@ -1377,9 +1546,9 @@
             if (uploadPlaceholder) uploadPlaceholder.classList.remove('hidden');
 
             document.getElementById('attendee-success-body').classList.add('hidden');
+            document.getElementById('attendee-locked-body').classList.add('hidden');
             document.getElementById('attendee-form-body').classList.remove('hidden');
 
-            const room = getCurrentRoom() || state.rooms[0];
             if (room) renderAttendeeNameButtons(room);
             clearMobileCanvas();
             lucide.createIcons();
@@ -1545,7 +1714,6 @@
             reader.readAsDataURL(file);
         }
 
-        // 참석자 서명 최종 제출 (사전 등록된 참석자 칸에 매칭하거나 신규 추가)
         async function submitAttendeeSignature() {
             if (state.isSubmitting) return;
 
@@ -1559,103 +1727,24 @@
                 return;
             }
 
-            let targetAttendee = null;
-            let manualName = '';
-            let manualPosition = '';
-
-            if (state.isManualName) {
-                manualName = document.getElementById('att-name').value.trim();
-                manualPosition = document.getElementById('att-position').value.trim();
-                if (!manualName) {
-                    showToast('참석자 성명을 입력해 주세요.', 'error');
-                    return;
-                }
-            } else {
-                targetAttendee = room.attendees.find(a => a.id === state.selectedAttendeeKey);
-                if (!targetAttendee) {
-                    showToast('본인 이름을 먼저 선택해 주세요.', 'error');
-                    return;
-                }
-            }
-
-            let finalSignature = '';
-            if (state.signMode === 'draw') {
-                if (!state.hasDrawn || !canvas) {
-                    showToast('서명란에 직접 서명해 주세요.', 'error');
-                    return;
-                }
-                finalSignature = canvas.toDataURL('image/png');
-            } else {
-                if (!state.uploadedDataUrl) {
-                    showToast('서명 이미지 파일을 선택해 주세요.', 'error');
-                    return;
-                }
-                finalSignature = state.uploadedDataUrl;
-            }
-
-            state.isSubmitting = true;
-            const submitBtn = document.getElementById('submit-signature-btn');
-            const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = `<span>저장 중...</span>`;
-            }
-
-            const now = new Date();
-            const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-            let displaySubmittedName = '';
-
-            const prevSignature = targetAttendee ? targetAttendee.signature : null;
-            const prevTime = targetAttendee ? targetAttendee.time : '';
-            const prevAttendeesSnapshot = room.attendees.map(a => ({ ...a }));
-
-            if (targetAttendee) {
-                targetAttendee.signature = finalSignature;
-                targetAttendee.time = timeStr;
-                displaySubmittedName = formatMemberLabel(targetAttendee);
-            } else {
-                const existing = room.attendees.find(a => a.name === manualName && (a.position || '') === manualPosition);
-                if (existing) {
-                    existing.signature = finalSignature;
-                    existing.time = timeStr;
-                } else {
-                    room.attendees.push({
-                        id: 'att-' + Date.now(),
-                        name: manualName,
-                        position: manualPosition,
-                        time: timeStr,
-                        signature: finalSignature
-                    });
-                }
-                displaySubmittedName = manualPosition ? `${manualName} ${manualPosition}` : manualName;
-            }
-
-            const saveResult = await syncRoomToCloud(room);
-
-            state.isSubmitting = false;
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = originalBtnHtml || `<span>서명 제출하기</span>`;
-                lucide.createIcons();
-            }
-
-            if (!saveResult || saveResult.ok === false) {
-                if (targetAttendee) {
-                    targetAttendee.signature = prevSignature;
-                    targetAttendee.time = prevTime;
-                } else {
-                    room.attendees = prevAttendeesSnapshot;
-                }
-                const errMsg = saveResult && saveResult.reason === 'permission-denied'
-                    ? 'Firebase 보안 규칙 권한이 거부되었습니다. 규칙을 확인해 주세요.'
-                    : '서버 저장에 실패했습니다. 인터넷 연결 후 다시 눌러주세요.';
-                showToast(errMsg, 'error');
+            if (room.preventDuplicateDeviceSign !== false && getDeviceSignRecord(room.id)) {
+                setupAttendeeView();
+                showToast('같은 기기로 2회 이상 서명을 제출할 수 없습니다.', 'error');
                 return;
             }
 
             document.getElementById('success-name').textContent = displaySubmittedName;
             document.getElementById('attendee-form-body').classList.add('hidden');
             document.getElementById('attendee-success-body').classList.remove('hidden');
+
+            const anotherBtn = document.getElementById('btn-another-attendee');
+            if (room.preventDuplicateDeviceSign !== false) {
+                setDeviceSignRecord(room.id, displaySubmittedName);
+                if (anotherBtn) anotherBtn.classList.add('hidden');
+            } else if (anotherBtn) {
+                anotherBtn.classList.remove('hidden');
+            }
+
             showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
         }
 
