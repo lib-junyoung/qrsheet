@@ -512,9 +512,29 @@
         window.firebaseBridge = {
             enabled: isFirebaseConfigured,
             ready: false,
+            authReady: false,
+            async waitForAuth(timeoutMs = 5000) {
+                if (!isFirebaseConfigured || !auth) return false;
+                if (currentUser) return true;
+                const authedNow = await ensureAuthReady();
+                if (authedNow) return true;
+                return await new Promise((resolve) => {
+                    const timer = setTimeout(() => {
+                        unsubscribe();
+                        resolve(Boolean(auth.currentUser));
+                    }, timeoutMs);
+                    const unsubscribe = onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            clearTimeout(timer);
+                            unsubscribe();
+                            resolve(true);
+                        }
+                    });
+                });
+            },
             async saveRoom(room) {
                 if (!isFirebaseConfigured || !db) return { ok: false, reason: "disabled" };
-                const authed = await ensureAuthReady();
+                const authed = await window.firebaseBridge.waitForAuth(5000);
                 if (!authed || !auth.currentUser) {
                     return { ok: false, reason: "auth_failed" };
                 }
@@ -595,7 +615,11 @@
                 onAuthStateChanged(auth, (user) => {
                     if (user) {
                         currentUser = user;
+                        window.firebaseBridge.authReady = true;
                         subscribePublicRooms();
+                        if (typeof window.onFirebaseAuthReady === "function") {
+                            window.onFirebaseAuthReady();
+                        }
                     }
                 });
 
@@ -685,8 +709,9 @@
             }
             renderLobbyRooms();
 
-            const activeRoom = getCurrentRoom();
+            const activeRoom = getCurrentRoom() || state.rooms[0];
             if (!activeRoom) return;
+            state.currentRoomId = activeRoom.id;
 
             const isHostVisible = !document.getElementById('view-host').classList.contains('hidden');
             const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
@@ -696,10 +721,35 @@
                 renderHostRosterCheckboxes();
                 renderAttendeesTable();
             } else if (isAttendeeVisible) {
+                const previousSelectedId = state.selectedAttendeeKey;
                 document.getElementById('att-event-title').textContent = activeRoom.title;
                 document.getElementById('att-event-date').textContent = activeRoom.date;
                 document.getElementById('att-event-location').textContent = activeRoom.location;
                 renderAttendeeNameButtons(activeRoom);
+                if (previousSelectedId && activeRoom.attendees.some(a => a.id === previousSelectedId)) {
+                    state.selectedAttendeeKey = previousSelectedId;
+                    renderAttendeeNameButtons(activeRoom);
+                }
+            }
+        };
+
+        window.seedDefaultRoomToCloud = function() {
+            const existing = getCurrentRoom() || state.rooms[0];
+            if (existing) {
+                syncRoomToCloud(existing);
+            }
+        };
+
+        window.onFirebaseAuthReady = function() {
+            const room = getCurrentRoom() || state.rooms[0];
+            if (!room) return;
+            state.currentRoomId = room.id;
+            const isAttendeeVisible = !document.getElementById('view-attendee').classList.contains('hidden');
+            if (isAttendeeVisible) {
+                document.getElementById('att-event-title').textContent = room.title;
+                document.getElementById('att-event-date').textContent = room.date;
+                document.getElementById('att-event-location').textContent = room.location;
+                renderAttendeeNameButtons(room);
             }
         };
 
@@ -882,7 +932,12 @@
         // 3. 호스트 대시보드 & QR 생성 & 서명지 표 렌더링
         // ==========================================
         function getCurrentRoom() {
-            return state.rooms.find(r => r.id === state.currentRoomId);
+            if (!state.rooms.length) return null;
+            if (state.currentRoomId) {
+                const matched = state.rooms.find(r => r.id === state.currentRoomId);
+                if (matched) return matched;
+            }
+            return state.rooms[0];
         }
 
         function renderHostDashboard() {
@@ -1494,7 +1549,11 @@
         async function submitAttendeeSignature() {
             if (state.isSubmitting) return;
 
-            const room = getCurrentRoom();
+            let room = getCurrentRoom();
+            if (!room && state.rooms.length > 0) {
+                room = state.rooms[0];
+                state.currentRoomId = room.id;
+            }
             if (!room) {
                 showToast('서명지 정보를 불러오는 중입니다. 잠시 후 다시 눌러주세요.', 'error');
                 return;
@@ -1657,15 +1716,29 @@
         }
 
         // 초기 실행
-        window.onload = function() {
+        window.onload = async function() {
             initDemoData();
             try {
                 const params = new URLSearchParams(window.location.search);
                 const queryRoom = params.get('room');
                 const queryMode = params.get('mode');
-                if (queryRoom && queryMode === 'sign') {
+                if (queryRoom) {
                     state.currentRoomId = queryRoom;
+                    if (!state.rooms.some(r => r.id === queryRoom)) {
+                        const baseRoom = { ...state.rooms[0] };
+                        baseRoom.id = queryRoom;
+                        state.rooms.unshift(baseRoom);
+                    }
+                }
+                if (queryMode === 'sign') {
                     switchView('attendee');
+                    if (window.firebaseBridge && window.firebaseBridge.enabled) {
+                        await window.firebaseBridge.waitForAuth(4000);
+                        const activeRoom = getCurrentRoom();
+                        if (activeRoom) {
+                            renderAttendeeNameButtons(activeRoom);
+                        }
+                    }
                     return;
                 }
             } catch (e) {
