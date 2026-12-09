@@ -773,6 +773,10 @@
         };
 
         function initFirebaseData() {
+            const roster = DEFAULT_ROSTER.map(m => ({ ...m }));
+            state.masterRoster = roster;
+            saveMasterRoster();
+
             const fallbackRoom = {
                 id: 'RM-1001',
                 docTitle: '참 석 자 서 명 지',
@@ -784,7 +788,7 @@
                 showPosition: true,
                 preventDuplicateDeviceSign: true,
                 pin: '',
-                attendees: state.masterRoster.map((member, idx) => ({
+                attendees: roster.map((member, idx) => ({
                     id: `att-${idx + 1}`,
                     name: member.name,
                     position: member.position,
@@ -2004,8 +2008,17 @@
                 if (queryRoom) {
                     state.currentRoomId = queryRoom;
                     if (!state.rooms.some(r => r.id === queryRoom)) {
-                        const baseRoom = { ...state.rooms[0] };
-                        baseRoom.id = queryRoom;
+                        const baseRoom = {
+                            ...state.rooms[0],
+                            id: queryRoom,
+                            attendees: state.masterRoster.map((member, idx) => ({
+                                id: `att-${queryRoom}-${idx + 1}`,
+                                name: member.name,
+                                position: member.position,
+                                time: '',
+                                signature: null
+                            }))
+                        };
                         state.rooms.unshift(baseRoom);
                     }
                 }
