@@ -437,7 +437,7 @@
                 </div>
 
                 <!-- 제출 버튼 -->
-                <button type="button" onclick="submitAttendeeSignature()" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                <button type="button" id="submit-signature-btn" onclick="submitAttendeeSignature()" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
                     <i data-lucide="check-circle-2" class="w-5 h-5"></i>
                     <span>서명 제출하기</span>
                 </button>
@@ -497,22 +497,39 @@
         let currentUser = null;
         let unsubscribeRooms = null;
 
+        async function ensureAuthReady() {
+            if (!isFirebaseConfigured || !auth) return false;
+            if (currentUser) return true;
+            try {
+                await signInAnonymously(auth);
+                return Boolean(auth.currentUser);
+            } catch (e) {
+                console.error("익명 인증 대기 실패:", e);
+                return false;
+            }
+        }
+
         window.firebaseBridge = {
             enabled: isFirebaseConfigured,
             ready: false,
             async saveRoom(room) {
-                if (!isFirebaseConfigured || !db || !currentUser) return false;
+                if (!isFirebaseConfigured || !db) return { ok: false, reason: "disabled" };
+                const authed = await ensureAuthReady();
+                if (!authed || !auth.currentUser) {
+                    return { ok: false, reason: "auth_failed" };
+                }
                 try {
                     const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", room.id);
                     await setDoc(roomRef, {
                         ...room,
                         updatedAt: Date.now(),
-                        updatedBy: currentUser.uid
+                        updatedBy: auth.currentUser.uid
                     }, { merge: false });
-                    return true;
+                    window.firebaseBridge.ready = true;
+                    return { ok: true };
                 } catch (err) {
                     console.error("Firestore 서명지 저장 오류:", err);
-                    return false;
+                    return { ok: false, reason: err.code || err.message || "save_error" };
                 }
             }
         };
@@ -631,14 +648,6 @@
             return DEFAULT_ROSTER.map(m => ({ ...m }));
         }
 
-        function parseNameAndPosition(str) {
-            const parts = String(str || '').trim().split(/\s+/);
-            if (parts.length >= 2) {
-                return { name: parts[0], position: parts.slice(1).join(' ') };
-            }
-            return { name: parts[0] || '', position: '' };
-        }
-
         function formatMemberLabel(member) {
             return member.position ? `${member.name} ${member.position}` : member.name;
         }
@@ -651,19 +660,21 @@
             uploadedDataUrl: null,
             hasDrawn: false,
             selectedAttendeeKey: '',
-            isManualName: false
+            isManualName: false,
+            isSubmitting: false
         };
 
         function saveMasterRoster() {
             localStorage.setItem('qr_sign_roster_v4', JSON.stringify(state.masterRoster));
         }
 
-        function syncRoomToCloud(room) {
-            if (!room) return;
+        async function syncRoomToCloud(room) {
+            if (!room) return { ok: true, localOnly: true };
             room.updatedAt = Date.now();
-            if (window.firebaseBridge && window.firebaseBridge.enabled && window.firebaseBridge.ready) {
-                window.firebaseBridge.saveRoom(room);
+            if (window.firebaseBridge && window.firebaseBridge.enabled) {
+                return await window.firebaseBridge.saveRoom(room);
             }
+            return { ok: true, localOnly: true };
         }
 
         // Firestore 실시간 스냅샷 수신 시 화면 상태 동기화
@@ -763,17 +774,7 @@
                 <!-- 체크박스 명단 리스트 -->
                 <div id="host-roster-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
             `;
-            // QR 카드 바로 아래에 배치
             sidebar.insertBefore(rosterCard, sidebar.children[1]);
-        }
-
-        // 샘플 필기체 서명 SVG 데이터 URL 생성기
-        function generateSampleSignatureSVG(name) {
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60" viewBox="0 0 180 60">
-                <path d="M25,38 C40,15 55,48 70,28 C82,12 95,45 115,25 C128,15 140,42 158,30" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/>
-                <text x="90" y="37" font-family="cursive, serif" font-size="18" font-style="italic" fill="#0f172a" opacity="0.85" text-anchor="middle">${name}</text>
-            </svg>`;
-            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
         }
 
         // ==========================================
@@ -888,7 +889,6 @@
             const room = getCurrentRoom();
             if (!room) return;
 
-            // 네비게이션 및 입력 필드 세팅
             document.getElementById('nav-room-title').textContent = room.title;
             document.getElementById('nav-room-code').textContent = room.id;
             document.getElementById('edit-doc-title').value = room.docTitle !== undefined ? room.docTitle : '참 석 자 서 명 지';
@@ -899,10 +899,8 @@
             document.getElementById('edit-footer-note').value = room.footerNote !== undefined ? room.footerNote : '위와 같이 해당 회의(행사)에 참석하였음을 서명으로 확인합니다.';
             document.getElementById('edit-show-position').checked = room.showPosition !== false;
 
-            // A4 서명지 헤더 업데이트
             updateSheetDisplay();
 
-            // QR 코드 생성 (중복 origin 방지를 위해 URL 객체로 안전하게 조립)
             const qrContainer = document.getElementById('qrcode-box');
             qrContainer.innerHTML = '';
             const shareUrl = buildShareUrl(room.id);
@@ -920,7 +918,6 @@
             renderAttendeesTable();
         }
 
-        // 현재 환경의 origin과 pathname이 중복/깨진 경우를 방어하여 공유 URL 생성
         function buildShareUrl(roomId) {
             try {
                 const parsed = new URL(window.location.href);
@@ -932,7 +929,6 @@
             }
         }
 
-        // 호스트 환경설정 수정 시 서명지 시트에 실시간 반영
         function updateRoomMeta() {
             const room = getCurrentRoom();
             if (!room) return;
@@ -947,7 +943,6 @@
             syncRoomToCloud(room);
         }
 
-        // 직위 열 표시/숨김 토글
         function toggleShowPosition(isShown) {
             const room = getCurrentRoom();
             if (!room) return;
@@ -956,7 +951,6 @@
             syncRoomToCloud(room);
         }
 
-        // 서명지 시트 상단 정보, 현황 카운트 및 하단 문구 업데이트
         function updateSheetDisplay() {
             const room = getCurrentRoom();
             if (!room) return;
@@ -987,7 +981,6 @@
             }
         }
 
-        // 전체 구성원 마스터 명단 렌더링 (체크박스로 오늘 참석자 선택)
         function renderHostRosterCheckboxes() {
             const room = getCurrentRoom();
             const listEl = document.getElementById('host-roster-list');
@@ -1027,7 +1020,6 @@
             lucide.createIcons();
         }
 
-        // 새 구성원 마스터 명단에 추가
         function addRosterMember() {
             const posEl = document.getElementById('new-roster-position');
             const nameEl = document.getElementById('new-roster-name');
@@ -1048,7 +1040,6 @@
             if (posEl) posEl.value = '';
             nameEl.value = '';
 
-            // 추가한 구성원을 바로 오늘 참석자로도 포함
             const room = getCurrentRoom();
             if (room && !room.attendees.some(a => a.name === name && (a.position || '') === position)) {
                 room.attendees.push({
@@ -1066,7 +1057,6 @@
             showToast(`${formatMemberLabel(newMember)}님이 명단에 추가되었습니다.`);
         }
 
-        // 마스터 명단에서 구성원 제거
         function removeRosterMember(idx) {
             const target = state.masterRoster[idx];
             if (!target) return;
@@ -1081,7 +1071,6 @@
             renderAttendeesTable();
         }
 
-        // 개별 참석 대상자 체크/해제
         function toggleMemberAttendance(idx, isChecked) {
             const room = getCurrentRoom();
             const member = state.masterRoster[idx];
@@ -1112,7 +1101,6 @@
             syncRoomToCloud(room);
         }
 
-        // 전체 선택 / 전체 해제
         function toggleAllRoster(selectAll) {
             const room = getCurrentRoom();
             if (!room) return;
@@ -1130,7 +1118,6 @@
                     }
                 });
             } else {
-                // 서명 완료된 인원은 보존하고 미서명 대기 인원만 해제
                 room.attendees = room.attendees.filter(a => Boolean(a.signature));
             }
 
@@ -1139,7 +1126,6 @@
             syncRoomToCloud(room);
         }
 
-        // 호스트 서명지 테이블 렌더링 (직위 열 표시 옵션 반영)
         function renderAttendeesTable() {
             const room = getCurrentRoom();
             const thead = document.getElementById('attendees-thead');
@@ -1213,7 +1199,6 @@
             lucide.createIcons();
         }
 
-        // 서명지 표에서 특정 행 제거
         function removeAttendeeRow(attId) {
             const room = getCurrentRoom();
             if (!room) return;
@@ -1309,6 +1294,13 @@
             state.isManualName = false;
             state.uploadedDataUrl = null;
             state.hasDrawn = false;
+            state.isSubmitting = false;
+
+            const submitBtn = document.getElementById('submit-signature-btn');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>서명 제출하기</span>`;
+            }
 
             const manualPosInput = document.getElementById('att-position');
             if (manualPosInput) manualPosInput.value = '';
@@ -1335,9 +1327,9 @@
             const room = getCurrentRoom() || state.rooms[0];
             if (room) renderAttendeeNameButtons(room);
             clearMobileCanvas();
+            lucide.createIcons();
         }
 
-        // 고해상도 서명 캔버스 초기화 및 포인터 이벤트 연결
         function initMobileCanvas() {
             canvas = document.getElementById('mobile-sign-canvas');
             if (!canvas) return;
@@ -1428,7 +1420,6 @@
             document.getElementById('canvas-placeholder').classList.remove('hidden');
         }
 
-        // 서명 입력 모드 전환 ('draw' | 'upload')
         function setSignMode(mode) {
             state.signMode = mode;
             const tabDraw = document.getElementById('tab-sign-draw');
@@ -1451,7 +1442,6 @@
             lucide.createIcons();
         }
 
-        // 서명 이미지 업로드 시 자동 배경 제거(누끼) 및 잉크 선명화 처리
         function handleSignImageUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -1473,17 +1463,14 @@
                     const oCtx = offCanvas.getContext('2d');
                     oCtx.drawImage(img, 0, 0, w, h);
 
-                    // 픽셀 단위 분석: 밝은 종이 배경을 투명하게 날리고 펜 선은 진하게 보정
                     const imgData = oCtx.getImageData(0, 0, w, h);
                     const data = imgData.data;
                     for (let i = 0; i < data.length; i += 4) {
                         const r = data[i], g = data[i + 1], b = data[i + 2];
                         const brightness = (r + g + b) / 3;
                         if (brightness > 195) {
-                            // 종이 배경 투명화
                             data[i + 3] = 0;
                         } else {
-                            // 잉크 선명도 강화 (수기 느낌)
                             data[i] = Math.max(0, r * 0.65);
                             data[i + 1] = Math.max(0, g * 0.65);
                             data[i + 2] = Math.max(0, b * 0.75);
@@ -1504,9 +1491,14 @@
         }
 
         // 참석자 서명 최종 제출 (사전 등록된 참석자 칸에 매칭하거나 신규 추가)
-        function submitAttendeeSignature() {
+        async function submitAttendeeSignature() {
+            if (state.isSubmitting) return;
+
             const room = getCurrentRoom();
-            if (!room) return;
+            if (!room) {
+                showToast('서명지 정보를 불러오는 중입니다. 잠시 후 다시 눌러주세요.', 'error');
+                return;
+            }
 
             let targetAttendee = null;
             let manualName = '';
@@ -1529,7 +1521,7 @@
 
             let finalSignature = '';
             if (state.signMode === 'draw') {
-                if (!state.hasDrawn) {
+                if (!state.hasDrawn || !canvas) {
                     showToast('서명란에 직접 서명해 주세요.', 'error');
                     return;
                 }
@@ -1542,9 +1534,21 @@
                 finalSignature = state.uploadedDataUrl;
             }
 
+            state.isSubmitting = true;
+            const submitBtn = document.getElementById('submit-signature-btn');
+            const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<span>저장 중...</span>`;
+            }
+
             const now = new Date();
             const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
             let displaySubmittedName = '';
+
+            const prevSignature = targetAttendee ? targetAttendee.signature : null;
+            const prevTime = targetAttendee ? targetAttendee.time : '';
+            const prevAttendeesSnapshot = room.attendees.map(a => ({ ...a }));
 
             if (targetAttendee) {
                 targetAttendee.signature = finalSignature;
@@ -1567,7 +1571,29 @@
                 displaySubmittedName = manualPosition ? `${manualName} ${manualPosition}` : manualName;
             }
 
-            syncRoomToCloud(room);
+            const saveResult = await syncRoomToCloud(room);
+
+            state.isSubmitting = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml || `<span>서명 제출하기</span>`;
+                lucide.createIcons();
+            }
+
+            if (!saveResult || saveResult.ok === false) {
+                if (targetAttendee) {
+                    targetAttendee.signature = prevSignature;
+                    targetAttendee.time = prevTime;
+                } else {
+                    room.attendees = prevAttendeesSnapshot;
+                }
+                const errMsg = saveResult && saveResult.reason === 'permission-denied'
+                    ? 'Firebase 보안 규칙 권한이 거부되었습니다. 규칙을 확인해 주세요.'
+                    : '서버 저장에 실패했습니다. 인터넷 연결 후 다시 눌러주세요.';
+                showToast(errMsg, 'error');
+                return;
+            }
+
             document.getElementById('success-name').textContent = displaySubmittedName;
             document.getElementById('attendee-form-body').classList.add('hidden');
             document.getElementById('attendee-success-body').classList.remove('hidden');
@@ -1592,7 +1618,7 @@
             setTimeout(() => {
                 toast.classList.add('opacity-0', '-translate-y-2');
                 setTimeout(() => toast.remove(), 300);
-            }, 2600);
+            }, 2800);
         }
 
         function openModal({ title, desc, showInput = false, onConfirm }) {
@@ -1633,18 +1659,14 @@
         // 초기 실행
         window.onload = function() {
             initDemoData();
-            // URL 쿼리에 ?room=...&mode=sign 이 있으면 해당 방의 참석자 서명 화면으로 바로 진입
             try {
                 const params = new URLSearchParams(window.location.search);
                 const queryRoom = params.get('room');
                 const queryMode = params.get('mode');
                 if (queryRoom && queryMode === 'sign') {
-                    const targetRoom = state.rooms.find(r => r.id === queryRoom) || state.rooms[0];
-                    if (targetRoom) {
-                        state.currentRoomId = targetRoom.id;
-                        switchView('attendee');
-                        return;
-                    }
+                    state.currentRoomId = queryRoom;
+                    switchView('attendee');
+                    return;
                 }
             } catch (e) {
                 // 쿼리 파싱 실패 시 기본 로비 화면 유지
