@@ -2,7 +2,12 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="QR 서명지">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%234f46e5'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='34' y='34' width='40' height='40' rx='8'/%3E%3Crect x='106' y='34' width='40' height='40' rx='8'/%3E%3Crect x='34' y='106' width='40' height='40' rx='8'/%3E%3Cpath d='M104 126l14 14 24-28'/%3E%3C/g%3E%3C/svg%3E">
     <title>스마트 QR 전자 서명지</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -78,7 +83,7 @@
     <!-- 알림 메시지 토스트 -->
     <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 pointer-events-none no-print"></div>
 
-    <!-- 커스텀 확인/비밀번호 모달 (명단 묶음 모달 위에 표시되도록 높은 z-index 지정) -->
+    <!-- 커스텀 확인/비밀번호 모달 -->
     <div id="custom-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 transform transition-all">
             <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">알림</h3>
@@ -99,7 +104,7 @@
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                     <h3 id="bundle-modal-title" class="text-lg font-bold text-slate-900">참석자 불러오기 · 저장된 명단 묶음</h3>
-                    <p class="text-xs text-slate-500">다른 묶음을 불러오면 현재 표시된 명단은 새 묶음으로 덮어써집니다.</p>
+                    <p class="text-xs text-slate-500">클라우드에 동기화되며, 다른 묶음을 불러오면 현재 명단은 새 묶음으로 덮어써집니다.</p>
                 </div>
                 <button type="button" onclick="closeRosterBundleModal()" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer">
                     <i data-lucide="x" class="w-5 h-5"></i>
@@ -107,7 +112,6 @@
             </div>
 
             <div class="p-6 overflow-y-auto space-y-5">
-                <!-- 새 명단 묶음 작성/저장(모아두기) 영역 -->
                 <div id="bundle-save-section" class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-slate-800">새 명단 묶음 작성 및 저장 (모아두기)</span>
@@ -129,11 +133,10 @@
                     </div>
                 </div>
 
-                <!-- 저장된 명단 묶음 목록 -->
                 <div id="bundle-load-section" class="space-y-2.5">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-slate-800">저장된 명단 묶음 목록</span>
-                        <span class="text-[11px] text-slate-500">비번 없는 묶음은 즉시 불러오기 · 비번 설정/해제 가능</span>
+                        <span class="text-[11px] text-slate-500">비번 없는 묶음은 즉시 불러오기 · 비번 설정/해제/삭제 가능</span>
                     </div>
                     <div id="roster-bundle-list" class="space-y-2"></div>
                 </div>
@@ -226,7 +229,7 @@
                     <div class="flex items-start gap-3 text-xs text-slate-400 leading-relaxed">
                         <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
                         <p>
-                            최초 생성 시 참석자 명단은 0명(빈 상태)으로 시작합니다. 방에 들어간 뒤 <strong>참석자 불러오기</strong> 또는 <strong>참석자 모아두기</strong>로 명단을 불러와 넣고 뺄 수 있습니다.
+                            최초 생성 시 참석자 명단은 0명(빈 상태)으로 시작하며, 저장된 명단 묶음은 PC와 스마트폰 간에 함께 동기화됩니다.
                         </p>
                     </div>
                 </div>
@@ -528,6 +531,37 @@
         let auth = null;
         let currentUser = null;
         let unsubscribeRooms = null;
+        let unsubscribeBundles = null;
+
+        function registerMobileAppManifest() {
+            try {
+                const iconSvg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%234f46e5'/><g fill='none' stroke='%23ffffff' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'><rect x='34' y='34' width='40' height='40' rx='8'/><rect x='106' y='34' width='40' height='40' rx='8'/><rect x='34' y='106' width='40' height='40' rx='8'/><path d='M104 126l14 14 24-28'/></g></svg>`;
+                const manifestObj = {
+                    name: "스마트 QR 전자 서명지",
+                    short_name: "QR 서명지",
+                    start_url: window.location.href,
+                    display: "standalone",
+                    background_color: "#f1f5f9",
+                    theme_color: "#4f46e5",
+                    icons: [
+                        {
+                            src: `data:image/svg+xml,${iconSvg}`,
+                            sizes: "180x180",
+                            type: "image/svg+xml",
+                            purpose: "any maskable"
+                        }
+                    ]
+                };
+                const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+                const manifestUrl = URL.createObjectURL(blob);
+                const link = document.createElement("link");
+                link.rel = "manifest";
+                link.href = manifestUrl;
+                document.head.appendChild(link);
+            } catch (e) {}
+        }
+
+        registerMobileAppManifest();
 
         async function ensureAuthReady() {
             if (!isFirebaseConfigured || !auth) return false;
@@ -541,11 +575,18 @@
             }
         }
 
+        function withTimeout(promise, ms = 2500) {
+            return Promise.race([
+                promise,
+                new Promise((resolve) => setTimeout(() => resolve({ ok: true, timedOut: true }), ms))
+            ]);
+        }
+
         window.firebaseBridge = {
             enabled: isFirebaseConfigured,
             ready: false,
             authReady: false,
-            async waitForAuth(timeoutMs = 5000) {
+            async waitForAuth(timeoutMs = 3000) {
                 if (!isFirebaseConfigured || !auth) return false;
                 if (currentUser) return true;
                 const authedNow = await ensureAuthReady();
@@ -566,19 +607,20 @@
             },
             async saveRoom(room) {
                 if (!isFirebaseConfigured || !db) return { ok: false, reason: "disabled" };
-                const authed = await window.firebaseBridge.waitForAuth(5000);
+                const authed = await window.firebaseBridge.waitForAuth(3000);
                 if (!authed || !auth.currentUser) {
                     return { ok: false, reason: "auth_failed" };
                 }
                 try {
                     const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", room.id);
-                    await setDoc(roomRef, {
+                    const writePromise = setDoc(roomRef, {
                         ...room,
                         updatedAt: Date.now(),
                         updatedBy: auth.currentUser.uid
                     }, { merge: false });
+                    const res = await withTimeout(writePromise, 2500);
                     window.firebaseBridge.ready = true;
-                    return { ok: true };
+                    return res;
                 } catch (err) {
                     console.error("Firestore 서명지 저장 오류:", err);
                     return { ok: false, reason: err.code || err.message || "save_error" };
@@ -586,17 +628,53 @@
             },
             async deleteRoomDoc(roomId) {
                 if (!isFirebaseConfigured || !db) return { ok: false, reason: "disabled" };
-                const authed = await window.firebaseBridge.waitForAuth(5000);
+                const authed = await window.firebaseBridge.waitForAuth(3000);
                 if (!authed || !auth.currentUser) {
                     return { ok: false, reason: "auth_failed" };
                 }
                 try {
                     const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomId);
-                    await deleteDoc(roomRef);
+                    await withTimeout(deleteDoc(roomRef), 2500);
                     return { ok: true };
                 } catch (err) {
                     console.error("Firestore 서명지 삭제 오류:", err);
                     return { ok: false, reason: err.code || err.message || "delete_error" };
+                }
+            },
+            async saveBundle(bundle) {
+                if (!bundle || !bundle.id) return { ok: false, reason: "invalid_bundle" };
+                if (!isFirebaseConfigured || !db) return { ok: true, localOnly: true };
+                const authed = await window.firebaseBridge.waitForAuth(3000);
+                if (!authed || !auth.currentUser) {
+                    return { ok: false, reason: "auth_failed" };
+                }
+                try {
+                    const bundleRef = doc(db, "artifacts", APP_ID, "public", "data", "rosterBundles", bundle.id);
+                    const writePromise = setDoc(bundleRef, {
+                        ...bundle,
+                        updatedAt: Date.now(),
+                        updatedBy: auth.currentUser.uid
+                    }, { merge: false });
+                    return await withTimeout(writePromise, 2500);
+                } catch (err) {
+                    console.error("Firestore 명단 묶음 저장 오류:", err);
+                    return { ok: false, reason: err.code || err.message || "bundle_save_error" };
+                }
+            },
+            async deleteBundleDoc(bundleId) {
+                if (!bundleId) return { ok: false, reason: "invalid_bundle" };
+                if (!isFirebaseConfigured || !db) return { ok: true, localOnly: true };
+                const authed = await window.firebaseBridge.waitForAuth(3000);
+                if (!authed || !auth.currentUser) {
+                    return { ok: false, reason: "auth_failed" };
+                }
+                try {
+                    const bundleRef = doc(db, "artifacts", APP_ID, "public", "data", "rosterBundles", bundleId);
+                    await withTimeout(deleteDoc(bundleRef), 2500);
+                    return { ok: true };
+                } catch (err) {
+                    console.error("Firestore 명단 묶음 삭제 오류:", err);
+                    return { ok: false, reason: err.code || err.message || "bundle_delete_error" };
                 }
             }
         };
@@ -650,6 +728,37 @@
             );
         }
 
+        function subscribePublicBundles() {
+            if (!db || !currentUser || unsubscribeBundles) return;
+            const bundlesCol = collection(db, "artifacts", APP_ID, "public", "data", "rosterBundles");
+
+            unsubscribeBundles = onSnapshot(
+                bundlesCol,
+                async (snapshot) => {
+                    const cloudBundles = [];
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        if (data && data.id && data.name) {
+                            cloudBundles.push({
+                                ...data,
+                                pin: data.pin || "",
+                                members: Array.isArray(data.members) ? data.members : []
+                            });
+                        }
+                    });
+
+                    cloudBundles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+                    if (typeof window.applyCloudBundles === "function") {
+                        await window.applyCloudBundles(cloudBundles);
+                    }
+                },
+                (err) => {
+                    console.error("Firestore 명단 묶음 구독 오류:", err);
+                }
+            );
+        }
+
         if (isFirebaseConfigured) {
             try {
                 updateConnectionBadge("Firebase 인증 연결 중...", "live");
@@ -662,6 +771,7 @@
                         currentUser = user;
                         window.firebaseBridge.authReady = true;
                         subscribePublicRooms();
+                        subscribePublicBundles();
                         if (typeof window.onFirebaseAuthReady === "function") {
                             window.onFirebaseAuthReady();
                         }
@@ -680,6 +790,7 @@
 
     <script>
         const BUNDLES_STORAGE_KEY = 'qr_sign_roster_bundles_v1';
+        const DEFAULT_MYUNGDEOK_BUNDLE_ID = 'bundle-myungdeok';
 
         const DEFAULT_ROSTER = [
             { name: '장세권', position: '교장' },
@@ -709,6 +820,16 @@
             { name: '고현희', position: '방과후지원인력' }
         ];
 
+        function createDefaultMyungdeokBundle() {
+            return {
+                id: DEFAULT_MYUNGDEOK_BUNDLE_ID,
+                name: '명덕초',
+                pin: '',
+                members: DEFAULT_ROSTER.map(m => ({ ...m })),
+                updatedAt: 1700000000000
+            };
+        }
+
         function loadRosterBundles() {
             try {
                 const raw = JSON.parse(localStorage.getItem(BUNDLES_STORAGE_KEY) || 'null');
@@ -716,14 +837,7 @@
                     return raw;
                 }
             } catch (e) {}
-            const initialBundles = [
-                {
-                    id: 'bundle-myungdeok',
-                    name: '명덕초',
-                    pin: '',
-                    members: DEFAULT_ROSTER.map(m => ({ ...m }))
-                }
-            ];
+            const initialBundles = [createDefaultMyungdeokBundle()];
             saveRosterBundles(initialBundles);
             return initialBundles;
         }
@@ -732,8 +846,27 @@
             try {
                 localStorage.setItem(BUNDLES_STORAGE_KEY, JSON.stringify(bundles));
             } catch (e) {
-                console.error('명단 묶음 저장 오류:', e);
+                console.error('명단 묶음 로컬 저장 오류:', e);
             }
+        }
+
+        async function syncBundleToCloud(bundle) {
+            if (!bundle) return { ok: true, localOnly: true };
+            bundle.updatedAt = Date.now();
+            saveRosterBundles(state.rosterBundles);
+            if (window.firebaseBridge && window.firebaseBridge.enabled && typeof window.firebaseBridge.saveBundle === 'function') {
+                return await window.firebaseBridge.saveBundle(bundle);
+            }
+            return { ok: true, localOnly: true };
+        }
+
+        async function deleteBundleFromCloud(bundleId) {
+            if (!bundleId) return { ok: false, reason: 'invalid_bundle' };
+            saveRosterBundles(state.rosterBundles);
+            if (window.firebaseBridge && window.firebaseBridge.enabled && typeof window.firebaseBridge.deleteBundleDoc === 'function') {
+                return await window.firebaseBridge.deleteBundleDoc(bundleId);
+            }
+            return { ok: true, localOnly: true };
         }
 
         function formatMemberLabel(member) {
@@ -752,6 +885,7 @@
             masterRoster: [],
             rosterBundles: loadRosterBundles(),
             bundleModalTab: 'load',
+            hasSeededDefaultBundle: false,
             signMode: 'draw',
             uploadedDataUrl: null,
             hasDrawn: false,
@@ -801,6 +935,30 @@
             }
             return { ok: true, localOnly: true };
         }
+
+        window.applyCloudBundles = async function(cloudBundles) {
+            const byId = new Map();
+            cloudBundles.forEach(b => {
+                byId.set(b.id, { ...b });
+            });
+
+            if (byId.size === 0 && !state.hasSeededDefaultBundle) {
+                state.hasSeededDefaultBundle = true;
+                const defaultBundle = createDefaultMyungdeokBundle();
+                byId.set(defaultBundle.id, defaultBundle);
+                await syncBundleToCloud(defaultBundle);
+            } else {
+                state.hasSeededDefaultBundle = true;
+            }
+
+            state.rosterBundles = Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            saveRosterBundles(state.rosterBundles);
+
+            const modal = document.getElementById('roster-bundle-modal');
+            if (modal && !modal.classList.contains('hidden')) {
+                renderRosterBundleList();
+            }
+        };
 
         window.applyCloudRooms = function(cloudRooms) {
             state.rooms = cloudRooms.map(r => ({
@@ -1499,7 +1657,7 @@
             modal.classList.remove('flex');
         }
 
-        function saveNewRosterBundle() {
+        async function saveNewRosterBundle() {
             const nameInput = document.getElementById('bundle-name-input');
             const pinInput = document.getElementById('bundle-pin-input');
             const areaInput = document.getElementById('bundle-members-textarea');
@@ -1522,18 +1680,23 @@
                 id: 'bundle-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
                 name: bundleName,
                 pin,
-                members
+                members,
+                updatedAt: Date.now()
             };
 
             state.rosterBundles.unshift(newBundle);
-            saveRosterBundles(state.rosterBundles);
+            const saveRes = await syncBundleToCloud(newBundle);
 
             nameInput.value = '';
             if (pinInput) pinInput.value = '';
             areaInput.value = '';
 
             renderRosterBundleList();
-            showToast(`'${bundleName}' 명단 묶음(${members.length}명)이 저장되었습니다.`);
+            if (saveRes && saveRes.ok === false && !saveRes.localOnly) {
+                showToast('로컬에는 저장되었으나 클라우드 동기화에 실패했습니다.', 'error');
+            } else {
+                showToast(`'${bundleName}' 명단 묶음(${members.length}명)이 저장되었습니다.`);
+            }
         }
 
         function renderRosterBundleList() {
@@ -1569,6 +1732,9 @@
                             <button type="button" onclick="configureBundlePin('${encodedId}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl transition cursor-pointer">
                                 ${hasPin ? '비번 변경/해제' : '비번 걸기'}
                             </button>
+                            <button type="button" onclick="deleteRosterBundle('${encodedId}')" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs font-medium rounded-xl transition cursor-pointer" title="명단 묶음 삭제">
+                                삭제
+                            </button>
                         </div>
                     </div>
                 `;
@@ -1578,6 +1744,48 @@
         function findBundleByEncodedOrRawId(rawId) {
             const decoded = decodeURIComponent(rawId || '');
             return state.rosterBundles.find(b => b && (b.id === decoded || b.id === rawId)) || null;
+        }
+
+        async function executeRosterBundleDelete(bundle) {
+            state.rosterBundles = state.rosterBundles.filter(b => b.id !== bundle.id);
+            saveRosterBundles(state.rosterBundles);
+            renderRosterBundleList();
+
+            const delRes = await deleteBundleFromCloud(bundle.id);
+            if (delRes && delRes.ok === false && !delRes.localOnly) {
+                showToast('로컬에서는 삭제되었으나 클라우드 삭제에 실패했습니다.', 'error');
+                return;
+            }
+            showToast(`'${bundle.name}' 명단 묶음이 삭제되었습니다.`);
+        }
+
+        function deleteRosterBundle(encodedBundleId) {
+            const bundle = findBundleByEncodedOrRawId(encodedBundleId);
+            if (!bundle) return;
+
+            if (bundle.pin) {
+                openModal({
+                    title: '비밀번호 확인 후 묶음 삭제',
+                    desc: `'${bundle.name}' 명단 묶음을 삭제하려면 설정된 비밀번호를 입력하세요.`,
+                    showInput: true,
+                    onConfirm: (val) => {
+                        if (val === bundle.pin) {
+                            executeRosterBundleDelete(bundle);
+                        } else {
+                            showToast('비밀번호가 일치하지 않아 삭제할 수 없습니다.', 'error');
+                        }
+                    }
+                });
+            } else {
+                openModal({
+                    title: '명단 묶음 삭제',
+                    desc: `'${bundle.name}' 명단 묶음(${Array.isArray(bundle.members) ? bundle.members.length : 0}명)을 삭제하시겠습니까?`,
+                    showInput: false,
+                    onConfirm: () => {
+                        executeRosterBundleDelete(bundle);
+                    }
+                });
+            }
         }
 
         function applyBundleMembersToCurrentRoom(bundle) {
@@ -1652,10 +1860,14 @@
             const bundle = findBundleByEncodedOrRawId(encodedBundleId);
             if (!bundle) return;
 
-            const applyNewPin = (newPinValue) => {
+            const applyNewPin = async (newPinValue) => {
                 bundle.pin = (newPinValue || '').trim();
-                saveRosterBundles(state.rosterBundles);
+                const saveRes = await syncBundleToCloud(bundle);
                 renderRosterBundleList();
+                if (saveRes && saveRes.ok === false && !saveRes.localOnly) {
+                    showToast('로컬에는 반영되었으나 클라우드 동기화에 실패했습니다.', 'error');
+                    return;
+                }
                 showToast(bundle.pin
                     ? `'${bundle.name}' 묶음에 비밀번호가 설정되었습니다.`
                     : `'${bundle.name}' 묶음의 비밀번호가 해제되었습니다.`
@@ -2238,25 +2450,7 @@
                 submitBtn.innerHTML = `<span>저장 중...</span>`;
             }
 
-            try {
-                const now = new Date();
-                const hh = String(now.getHours()).padStart(2, '0');
-                const mm = String(now.getMinutes()).padStart(2, '0');
-                targetAttendee.signature = signatureDataUrl;
-                targetAttendee.time = `${hh}:${mm}`;
-
-                const syncResult = await syncRoomToCloud(room);
-                if (syncResult && syncResult.ok === false && syncResult.reason !== 'disabled') {
-                    showToast('서버 저장이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.', 'error');
-                    state.isSubmitting = false;
-                    if (submitBtn) {
-                        submitBtn.disabled = false;
-                        submitBtn.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>서명 제출하기</span>`;
-                        lucide.createIcons();
-                    }
-                    return;
-                }
-
+            const finishSubmissionUi = () => {
                 renderAttendeesTable();
                 renderHostRosterCheckboxes();
                 renderLobbyRooms();
@@ -2274,6 +2468,17 @@
                 }
 
                 showToast(`${displaySubmittedName}님의 서명이 등록되었습니다!`);
+            };
+
+            try {
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                targetAttendee.signature = signatureDataUrl;
+                targetAttendee.time = `${hh}:${mm}`;
+
+                finishSubmissionUi();
+                syncRoomToCloud(room);
             } catch (err) {
                 console.error('서명 제출 오류:', err);
                 showToast('서명 제출 중 오류가 발생했습니다.', 'error');
@@ -2368,7 +2573,7 @@
                 if (queryMode === 'sign') {
                     switchView('attendee');
                     if (window.firebaseBridge && window.firebaseBridge.enabled) {
-                        await window.firebaseBridge.waitForAuth(4000);
+                        await window.firebaseBridge.waitForAuth(3000);
                         const activeRoom = getCurrentRoom();
                         if (activeRoom) {
                             renderAttendeeNameButtons(activeRoom);
