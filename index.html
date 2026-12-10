@@ -565,10 +565,14 @@
 
         async function ensureAuthReady() {
             if (!isFirebaseConfigured || !auth) return false;
-            if (currentUser) return true;
+            if (auth.currentUser) {
+                currentUser = auth.currentUser;
+                return true;
+            }
             try {
-                await signInAnonymously(auth);
-                return Boolean(auth.currentUser);
+                const cred = await signInAnonymously(auth);
+                currentUser = cred?.user || auth.currentUser || null;
+                return Boolean(currentUser);
             } catch (e) {
                 console.error("익명 인증 대기 실패:", e);
                 return false;
@@ -586,18 +590,24 @@
             enabled: isFirebaseConfigured,
             ready: false,
             authReady: false,
-            async waitForAuth(timeoutMs = 3000) {
+            async waitForAuth(timeoutMs = 4000) {
                 if (!isFirebaseConfigured || !auth) return false;
-                if (currentUser) return true;
+                if (auth.currentUser) {
+                    currentUser = auth.currentUser;
+                    return true;
+                }
                 const authedNow = await ensureAuthReady();
                 if (authedNow) return true;
                 return await new Promise((resolve) => {
                     const timer = setTimeout(() => {
                         unsubscribe();
-                        resolve(Boolean(auth.currentUser));
+                        const resolvedUser = auth.currentUser;
+                        if (resolvedUser) currentUser = resolvedUser;
+                        resolve(Boolean(resolvedUser));
                     }, timeoutMs);
                     const unsubscribe = onAuthStateChanged(auth, (user) => {
                         if (user) {
+                            currentUser = user;
                             clearTimeout(timer);
                             unsubscribe();
                             resolve(true);
@@ -644,7 +654,7 @@
             async saveBundle(bundle) {
                 if (!bundle || !bundle.id) return { ok: false, reason: "invalid_bundle" };
                 if (!isFirebaseConfigured || !db) return { ok: true, localOnly: true };
-                const authed = await window.firebaseBridge.waitForAuth(3000);
+                const authed = await window.firebaseBridge.waitForAuth(4000);
                 if (!authed || !auth.currentUser) {
                     return { ok: false, reason: "auth_failed" };
                 }
@@ -655,7 +665,7 @@
                         updatedAt: Date.now(),
                         updatedBy: auth.currentUser.uid
                     }, { merge: false });
-                    return await withTimeout(writePromise, 2500);
+                    return await withTimeout(writePromise, 3500);
                 } catch (err) {
                     console.error("Firestore 명단 묶음 저장 오류:", err);
                     return { ok: false, reason: err.code || err.message || "bundle_save_error" };
@@ -664,13 +674,13 @@
             async deleteBundleDoc(bundleId) {
                 if (!bundleId) return { ok: false, reason: "invalid_bundle" };
                 if (!isFirebaseConfigured || !db) return { ok: true, localOnly: true };
-                const authed = await window.firebaseBridge.waitForAuth(3000);
+                const authed = await window.firebaseBridge.waitForAuth(4000);
                 if (!authed || !auth.currentUser) {
                     return { ok: false, reason: "auth_failed" };
                 }
                 try {
                     const bundleRef = doc(db, "artifacts", APP_ID, "public", "data", "rosterBundles", bundleId);
-                    await withTimeout(deleteDoc(bundleRef), 2500);
+                    await withTimeout(deleteDoc(bundleRef), 3500);
                     return { ok: true };
                 } catch (err) {
                     console.error("Firestore 명단 묶음 삭제 오류:", err);
@@ -755,6 +765,9 @@
                 },
                 (err) => {
                     console.error("Firestore 명단 묶음 구독 오류:", err);
+                    if (typeof window.onBundleSyncError === "function") {
+                        window.onBundleSyncError(err);
+                    }
                 }
             );
         }
@@ -779,6 +792,12 @@
                 });
 
                 await signInAnonymously(auth);
+                if (auth.currentUser && !currentUser) {
+                    currentUser = auth.currentUser;
+                    window.firebaseBridge.authReady = true;
+                    subscribePublicRooms();
+                    subscribePublicBundles();
+                }
             } catch (err) {
                 console.error("Firebase 초기화 실패:", err);
                 updateConnectionBadge("Firebase 설정 오류", "error");
@@ -938,11 +957,15 @@
 
         window.applyCloudBundles = async function(cloudBundles) {
             const byId = new Map();
+            const deletedIds = new Set(Array.isArray(state.deletedBundleIds) ? state.deletedBundleIds : []);
+
             cloudBundles.forEach(b => {
-                byId.set(b.id, { ...b });
+                if (!deletedIds.has(b.id)) {
+                    byId.set(b.id, { ...b });
+                }
             });
 
-            if (byId.size === 0 && !state.hasSeededDefaultBundle) {
+            if (byId.size === 0 && !state.hasSeededDefaultBundle && !deletedIds.has(DEFAULT_MYUNGDEOK_BUNDLE_ID)) {
                 state.hasSeededDefaultBundle = true;
                 const defaultBundle = createDefaultMyungdeokBundle();
                 byId.set(defaultBundle.id, defaultBundle);
@@ -957,6 +980,12 @@
             const modal = document.getElementById('roster-bundle-modal');
             if (modal && !modal.classList.contains('hidden')) {
                 renderRosterBundleList();
+            }
+        };
+
+        window.onBundleSyncError = function(err) {
+            if (err && err.code === 'permission-denied') {
+                showToast('Firestore 규칙에서 rosterBundles 읽기/쓰기 권한을 확인해 주세요.', 'error');
             }
         };
 
@@ -1747,13 +1776,17 @@
         }
 
         async function executeRosterBundleDelete(bundle) {
+            state.deletedBundleIds = state.deletedBundleIds || [];
+            if (!state.deletedBundleIds.includes(bundle.id)) {
+                state.deletedBundleIds.push(bundle.id);
+            }
             state.rosterBundles = state.rosterBundles.filter(b => b.id !== bundle.id);
             saveRosterBundles(state.rosterBundles);
             renderRosterBundleList();
 
             const delRes = await deleteBundleFromCloud(bundle.id);
             if (delRes && delRes.ok === false && !delRes.localOnly) {
-                showToast('로컬에서는 삭제되었으나 클라우드 삭제에 실패했습니다.', 'error');
+                showToast('로컬에서는 삭제되었으나 클라우드 삭제(규칙/권한)에 실패했습니다.', 'error');
                 return;
             }
             showToast(`'${bundle.name}' 명단 묶음이 삭제되었습니다.`);
