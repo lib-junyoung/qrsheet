@@ -903,6 +903,7 @@
             currentRoomId: null,
             masterRoster: [],
             rosterBundles: loadRosterBundles(),
+            deletedBundleIds: [],
             bundleModalTab: 'load',
             hasSeededDefaultBundle: false,
             signMode: 'draw',
@@ -955,12 +956,21 @@
             return { ok: true, localOnly: true };
         }
 
+        // 클라우드 묶음 목록과 로컬 묶음 목록을 병합하여 한 기기에서 만든 묶음이 덮어씌워지지 않도록 합니다.
         window.applyCloudBundles = async function(cloudBundles) {
             const byId = new Map();
             const deletedIds = new Set(Array.isArray(state.deletedBundleIds) ? state.deletedBundleIds : []);
 
+            (Array.isArray(state.rosterBundles) ? state.rosterBundles : []).forEach(b => {
+                if (b && b.id && !deletedIds.has(b.id)) {
+                    byId.set(b.id, { ...b });
+                }
+            });
+
             cloudBundles.forEach(b => {
-                if (!deletedIds.has(b.id)) {
+                if (!b || !b.id || deletedIds.has(b.id)) return;
+                const localItem = byId.get(b.id);
+                if (!localItem || (b.updatedAt || 0) >= (localItem.updatedAt || 0)) {
                     byId.set(b.id, { ...b });
                 }
             });
@@ -989,12 +999,33 @@
             }
         };
 
+        // 클라우드 방 목록과 로컬 방 목록을 병합하여 방 생성 직후 다른 스냅샷이 와도 유지되도록 합니다.
         window.applyCloudRooms = function(cloudRooms) {
-            state.rooms = cloudRooms.map(r => ({
-                ...r,
-                positionLabel: r.positionLabel || '직위',
-                attendees: Array.isArray(r.attendees) ? r.attendees : []
-            }));
+            const roomMap = new Map();
+
+            (Array.isArray(state.rooms) ? state.rooms : []).forEach(r => {
+                if (r && r.id) {
+                    roomMap.set(r.id, {
+                        ...r,
+                        positionLabel: r.positionLabel || '직위',
+                        attendees: Array.isArray(r.attendees) ? r.attendees : []
+                    });
+                }
+            });
+
+            cloudRooms.forEach(r => {
+                if (!r || !r.id) return;
+                const localRoom = roomMap.get(r.id);
+                if (!localRoom || (r.updatedAt || 0) >= (localRoom.updatedAt || 0)) {
+                    roomMap.set(r.id, {
+                        ...r,
+                        positionLabel: r.positionLabel || '직위',
+                        attendees: Array.isArray(r.attendees) ? r.attendees : []
+                    });
+                }
+            });
+
+            state.rooms = Array.from(roomMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
             if (!state.currentRoomId && state.rooms.length > 0) {
                 state.currentRoomId = state.rooms[0].id;
@@ -1247,6 +1278,7 @@
                 showPosition: true,
                 preventDuplicateDeviceSign,
                 pin,
+                updatedAt: Date.now(),
                 attendees: []
             };
 
