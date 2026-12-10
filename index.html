@@ -508,6 +508,7 @@
         import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import {
             getFirestore,
+            initializeFirestore,
             doc,
             setDoc,
             deleteDoc,
@@ -665,7 +666,10 @@
                         updatedAt: Date.now(),
                         updatedBy: auth.currentUser.uid
                     }, { merge: false });
-                    return await withTimeout(writePromise, 3500);
+                    return await Promise.race([
+                        writePromise.then(() => ({ ok: true })),
+                        new Promise((resolve) => setTimeout(() => resolve({ ok: false, reason: "timeout" }), 8000))
+                    ]);
                 } catch (err) {
                     console.error("Firestore 명단 묶음 저장 오류:", err);
                     return { ok: false, reason: err.code || err.message || "bundle_save_error" };
@@ -746,8 +750,10 @@
                 bundlesCol,
                 async (snapshot) => {
                     const cloudBundles = [];
+                    const pendingIds = [];
                     snapshot.forEach((docSnap) => {
                         const data = docSnap.data();
+                        if (docSnap.metadata.hasPendingWrites) pendingIds.push(docSnap.id);
                         if (data && data.id && data.name) {
                             cloudBundles.push({
                                 ...data,
@@ -760,7 +766,7 @@
                     cloudBundles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
                     if (typeof window.applyCloudBundles === "function") {
-                        await window.applyCloudBundles(cloudBundles);
+                        await window.applyCloudBundles(cloudBundles, { fromCache: snapshot.metadata.fromCache, pendingIds });
                     }
                 },
                 (err) => {
@@ -777,7 +783,11 @@
                 updateConnectionBadge("Firebase 인증 연결 중...", "live");
                 const app = initializeApp(FIREBASE_CONFIG);
                 auth = getAuth(app);
-                db = getFirestore(app);
+                try {
+                    db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+                } catch (e) {
+                    db = getFirestore(app);
+                }
 
                 onAuthStateChanged(auth, (user) => {
                     if (user) {
@@ -800,7 +810,7 @@
                 }
             } catch (err) {
                 console.error("Firebase 초기화 실패:", err);
-                updateConnectionBadge("Firebase 설정 오류", "error");
+                updateConnectionBadge("Firebase 오류: " + ((err && (err.code || err.message)) || "알 수 없음"), "error");
             }
         } else {
             updateConnectionBadge("로컬 체험 모드 (Firebase 설정 전)", "local");
@@ -957,14 +967,32 @@
         }
 
         // 클라우드 묶음 목록과 로컬 묶음 목록을 병합하여 한 기기에서 만든 묶음이 덮어씌워지지 않도록 합니다.
-        window.applyCloudBundles = async function(cloudBundles) {
-            const byId = new Map();
+        const SYNCED_BUNDLES_KEY = 'qr_sign_synced_bundle_ids_v1';
+        function loadSyncedBundleIds() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(SYNCED_BUNDLES_KEY) || '[]');
+                return new Set(Array.isArray(raw) ? raw : []);
+            } catch (e) {
+                return new Set();
+            }
+        }
+        function saveSyncedBundleIds(set) {
+            try { localStorage.setItem(SYNCED_BUNDLES_KEY, JSON.stringify(Array.from(set))); } catch (e) {}
+        }
+
+        window.applyCloudBundles = async function(cloudBundles, meta = {}) {
+            const fromCache = Boolean(meta.fromCache);
+            const pendingIds = new Set(Array.isArray(meta.pendingIds) ? meta.pendingIds : []);
+            const syncedIds = loadSyncedBundleIds();
+            const cloudIds = new Set(cloudBundles.filter(b => b && b.id).map(b => b.id));
             const deletedIds = new Set(Array.isArray(state.deletedBundleIds) ? state.deletedBundleIds : []);
+            const byId = new Map();
 
             (Array.isArray(state.rosterBundles) ? state.rosterBundles : []).forEach(b => {
-                if (b && b.id && !deletedIds.has(b.id)) {
-                    byId.set(b.id, { ...b });
-                }
+                if (!b || !b.id || deletedIds.has(b.id)) return;
+                // 예전에 클라우드에 올라간 적이 있는데 서버에 없다 = 다른 기기에서 삭제된 묶음
+                if (!fromCache && syncedIds.has(b.id) && !cloudIds.has(b.id)) return;
+                byId.set(b.id, { ...b });
             });
 
             cloudBundles.forEach(b => {
@@ -975,11 +1003,17 @@
                 }
             });
 
+            if (!fromCache) {
+                cloudBundles.forEach(b => {
+                    if (b && b.id && !pendingIds.has(b.id)) syncedIds.add(b.id);
+                });
+                saveSyncedBundleIds(syncedIds);
+            }
+
             if (byId.size === 0 && !state.hasSeededDefaultBundle && !deletedIds.has(DEFAULT_MYUNGDEOK_BUNDLE_ID)) {
                 state.hasSeededDefaultBundle = true;
                 const defaultBundle = createDefaultMyungdeokBundle();
                 byId.set(defaultBundle.id, defaultBundle);
-                await syncBundleToCloud(defaultBundle);
             } else {
                 state.hasSeededDefaultBundle = true;
             }
@@ -991,11 +1025,38 @@
             if (modal && !modal.classList.contains('hidden')) {
                 renderRosterBundleList();
             }
+
+            // 이 기기에만 있고 클라우드에는 없는 묶음을 자동으로 올려 보냄
+            if (!fromCache) {
+                const inflight = (window.__bundleUploading = window.__bundleUploading || new Set());
+                const toUpload = state.rosterBundles.filter(b => !cloudIds.has(b.id) && !inflight.has(b.id));
+                if (toUpload.length > 0) {
+                    toUpload.forEach(b => inflight.add(b.id));
+                    (async () => {
+                        let okCount = 0;
+                        let failReason = null;
+                        for (const b of toUpload) {
+                            const target = state.rosterBundles.find(x => x.id === b.id) || b;
+                            const res = await syncBundleToCloud(target);
+                            if (res && res.ok === false && !res.localOnly) {
+                                failReason = res.reason || '알 수 없음';
+                            } else if (!res || !res.localOnly) {
+                                okCount++;
+                            }
+                            inflight.delete(b.id);
+                        }
+                        if (okCount > 0) showToast(`☁️ 이 기기에만 있던 명단 묶음 ${okCount}개를 클라우드에 올렸습니다.`);
+                        if (failReason) showToast(`클라우드 업로드 실패 (${failReason})`, 'error');
+                    })();
+                }
+            }
         };
 
         window.onBundleSyncError = function(err) {
             if (err && err.code === 'permission-denied') {
                 showToast('Firestore 규칙에서 rosterBundles 읽기/쓰기 권한을 확인해 주세요.', 'error');
+            } else {
+                showToast('명단 묶음 동기화 오류: ' + ((err && (err.code || err.message)) || '알 수 없음'), 'error');
             }
         };
 
@@ -1758,7 +1819,11 @@
 
             const saveRes = await syncBundleToCloud(newBundle);
             if (saveRes && saveRes.ok === false && !saveRes.localOnly) {
-                showToast('클라우드 동기화에 실패했습니다. Firestore 규칙을 확인해 주세요.', 'error');
+                showToast(`클라우드 동기화 실패 (${saveRes.reason || '알 수 없음'}) · 이 기기에만 저장됨`, 'error');
+            } else if (saveRes && saveRes.localOnly) {
+                showToast('클라우드에 연결되지 않아 이 기기에만 저장되었습니다.', 'error');
+            } else {
+                showToast('☁️ 클라우드 동기화 완료');
             }
         }
 
@@ -1932,7 +1997,7 @@
                 const saveRes = await syncBundleToCloud(bundle);
                 renderRosterBundleList();
                 if (saveRes && saveRes.ok === false && !saveRes.localOnly) {
-                    showToast('로컬에는 반영되었으나 클라우드 동기화에 실패했습니다.', 'error');
+                    showToast(`로컬에는 반영되었으나 클라우드 동기화에 실패했습니다 (${saveRes.reason || '알 수 없음'}).`, 'error');
                     return;
                 }
                 showToast(bundle.pin
