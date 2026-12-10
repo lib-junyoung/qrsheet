@@ -513,7 +513,10 @@
             setDoc,
             deleteDoc,
             onSnapshot,
-            collection
+            collection,
+            query,
+            orderBy,
+            limit
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const FIREBASE_CONFIG = {
@@ -526,6 +529,11 @@
         };
 
         const APP_ID = "smart-qr-attendance-v1";
+
+        // 참석자용 QR 링크(?mode=sign&room=...)로 들어온 기기는 그 방 문서 1개만 읽는다.
+        const urlParams = new URLSearchParams(window.location.search);
+        const ATTENDEE_ROOM_ID = (urlParams.get("mode") === "sign" && urlParams.get("room")) ? urlParams.get("room") : null;
+        const HOST_ROOM_LIST_LIMIT = 20;
         const isFirebaseConfigured = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
 
         let db = null;
@@ -711,12 +719,21 @@
         function subscribePublicRooms() {
             if (!db || !currentUser || unsubscribeRooms) return;
             const roomsCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms");
+            const roomsSource = ATTENDEE_ROOM_ID
+                ? doc(db, "artifacts", APP_ID, "public", "data", "rooms", ATTENDEE_ROOM_ID)
+                : query(roomsCol, orderBy("updatedAt", "desc"), limit(HOST_ROOM_LIST_LIMIT));
 
             unsubscribeRooms = onSnapshot(
-                roomsCol,
+                roomsSource,
                 (snapshot) => {
                     const cloudRooms = [];
-                    snapshot.forEach((docSnap) => {
+                    const docsToRead = [];
+                    if (ATTENDEE_ROOM_ID) {
+                        if (snapshot.exists()) docsToRead.push(snapshot);
+                    } else {
+                        snapshot.forEach((d) => docsToRead.push(d));
+                    }
+                    docsToRead.forEach((docSnap) => {
                         const data = docSnap.data();
                         if (data && data.id) {
                             cloudRooms.push({
@@ -737,7 +754,11 @@
                 },
                 (err) => {
                     console.error("Firestore 실시간 구독 오류:", err);
-                    updateConnectionBadge("Firebase 권한/연결 확인 필요", "error");
+                    if (err && err.code === "resource-exhausted") {
+                        updateConnectionBadge("Firebase 일일 사용량 초과 (한국시간 오후 5시경 초기화)", "error");
+                    } else {
+                        updateConnectionBadge("Firebase 권한/연결 확인 필요", "error");
+                    }
                 }
             );
         }
@@ -794,7 +815,7 @@
                         currentUser = user;
                         window.firebaseBridge.authReady = true;
                         subscribePublicRooms();
-                        subscribePublicBundles();
+                        if (!ATTENDEE_ROOM_ID) subscribePublicBundles();
                         if (typeof window.onFirebaseAuthReady === "function") {
                             window.onFirebaseAuthReady();
                         }
@@ -806,7 +827,7 @@
                     currentUser = auth.currentUser;
                     window.firebaseBridge.authReady = true;
                     subscribePublicRooms();
-                    subscribePublicBundles();
+                    if (!ATTENDEE_ROOM_ID) subscribePublicBundles();
                 }
             } catch (err) {
                 console.error("Firebase 초기화 실패:", err);
@@ -1055,6 +1076,8 @@
         window.onBundleSyncError = function(err) {
             if (err && err.code === 'permission-denied') {
                 showToast('Firestore 규칙에서 rosterBundles 읽기/쓰기 권한을 확인해 주세요.', 'error');
+            } else if (err && err.code === 'resource-exhausted') {
+                showToast('Firebase 일일 사용량을 초과했습니다. 한국시간 오후 5시경 초기화됩니다.', 'error');
             } else {
                 showToast('명단 묶음 동기화 오류: ' + ((err && (err.code || err.message)) || '알 수 없음'), 'error');
             }
