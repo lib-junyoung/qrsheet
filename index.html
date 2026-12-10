@@ -1714,17 +1714,19 @@
             };
 
             state.rosterBundles.unshift(newBundle);
-            const saveRes = await syncBundleToCloud(newBundle);
+            saveRosterBundles(state.rosterBundles);
 
             nameInput.value = '';
             if (pinInput) pinInput.value = '';
             areaInput.value = '';
 
             renderRosterBundleList();
+            closeRosterBundleModal();
+            showToast(`'${bundleName}' 명단 묶음(${members.length}명)이 저장되었습니다.`);
+
+            const saveRes = await syncBundleToCloud(newBundle);
             if (saveRes && saveRes.ok === false && !saveRes.localOnly) {
-                showToast('로컬에는 저장되었으나 클라우드 동기화에 실패했습니다.', 'error');
-            } else {
-                showToast(`'${bundleName}' 명단 묶음(${members.length}명)이 저장되었습니다.`);
+                showToast('클라우드 동기화에 실패했습니다. Firestore 규칙을 확인해 주세요.', 'error');
             }
         }
 
